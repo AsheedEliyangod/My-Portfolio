@@ -72,25 +72,29 @@ export const angleDelta = (to, from) => Math.atan2(Math.sin(to - from), Math.cos
 
 export function orbit(game, dx, dy) {
   const { view, player } = game;
-  view.yaw -= dx * .0075;
+  const yawChange = -dx * .0075;
+  view.yaw += yawChange;
+  if (player.engaged) player.basis += yawChange;
   view.pitch = clamp(view.pitch + dy * .006, .09, .84);
   view.manual = .95;
-  player.basis = view.yaw;
-  player.headOffset = clamp(angleDelta(view.yaw + Math.PI, player.angle), -.76, .76);
 }
 
 export function updateLook(game, dt) {
   const { player: p, view, input } = game;
-  view.manual = Math.max(0, view.manual - dt);
+  if (!view.orbiting) view.manual = Math.max(0, view.manual - dt);
   const pan = Number(input.keys.has("KeyQ")) - Number(input.keys.has("KeyR"));
   if (pan && !p.engaged) {
     p.headOffset = clamp(p.headOffset + pan * 2.3 * dt, -.86, .86);
   } else if (!view.manual && !view.orbiting && p.engaged) {
     p.headOffset *= Math.exp(-dt * 4);
   }
-  p.look += angleDelta(p.angle + p.headOffset, p.look) * -Math.expm1(-dt * 9);
+  const headOffset = view.orbiting || view.manual > 0
+    ? clamp(angleDelta(view.yaw + Math.PI, p.angle), -.76, .76)
+    : p.headOffset;
+  p.look += angleDelta(p.angle + headOffset, p.look) * -Math.expm1(-dt * 9);
   if (!view.manual && !view.orbiting) {
-    const offset = angleDelta(p.look + Math.PI, view.yaw);
+    const heading = p.engaged ? p.angle : p.look;
+    const offset = angleDelta(heading + Math.PI, view.yaw);
     view.yaw += clamp(offset * -Math.expm1(-dt * 4.3), -dt * 3.8, dt * 3.8);
   }
 }
@@ -106,18 +110,17 @@ export function updatePlayer(game, dt) {
   const moving = Math.hypot(x, z) > .09;
   // Hold a camera-relative frame for each continuous gesture. Automatic follow
   // never feeds a new heading back into a held sideways or reverse command.
-  const inputAngle = Math.atan2(x, z);
-  if (moving && (!p.engaged || p.gesture !== input.gesture || Math.abs(angleDelta(inputAngle, p.inputAngle)) > Math.PI / 3)) {
+  if (moving && (!p.engaged || p.gesture !== input.gesture)) {
     p.basis = view.yaw;
-    p.inputAngle = inputAngle;
     p.gesture = input.gesture;
   }
   p.engaged = moving;
   const sin = Math.sin(p.basis), cos = Math.cos(p.basis);
+  const travelSpeed = moving ? speed / divisor : 0;
   const smoothing = 1 - Math.exp(-dt * (p.onGround ? (moving ? 16 : 20) : 6));
   const boost = p.lunge > 0 ? 7.2 : 0;
-  p.vx = approach(p.vx, boost ? Math.sin(p.angle) * boost : (x * cos + z * sin) * speed / divisor, boost ? 1 : smoothing);
-  p.vz = approach(p.vz, boost ? Math.cos(p.angle) * boost : (z * cos - x * sin) * speed / divisor, boost ? 1 : smoothing);
+  p.vx = approach(p.vx, boost ? Math.sin(p.angle) * boost : (x * cos + z * sin) * travelSpeed, boost ? 1 : smoothing);
+  p.vz = approach(p.vz, boost ? Math.cos(p.angle) * boost : (z * cos - x * sin) * travelSpeed, boost ? 1 : smoothing);
   p.pounceLeft = Math.max(0, p.pounceLeft - dt);
   p.lunge = Math.max(0, p.lunge - dt);
   p.landing = Math.max(0, p.landing - dt * 6);

@@ -64,14 +64,16 @@ function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, a
     const factor = cameraFraction.current;
     const x = p.x + dx * factor, z = p.z + dz * factor;
     desired.current.set(x, Math.max(ground(x, z) + .85, height + 1.25 + rise * factor), z);
-    target.current.set(p.x + Math.sin(p.look) * .94, height + .99, p.z + Math.cos(p.look) * .94);
+    const heading = p.engaged ? p.angle : p.look;
+    const lead = .94 + Math.min(p.speed, 7.7) * .10;
+    target.current.set(p.x + Math.sin(heading) * lead, height + .99, p.z + Math.cos(heading) * lead);
     if (!active) target.current.z -= 1.65;
-    camera.position.lerp(desired.current, clipped ? 1 : smoothing);
+    camera.position.lerp(desired.current, smoothing);
     const actual = camera.position;
     const cx = actual.x-p.x, cy = actual.y-height-1.25, cz = actual.z-p.z;
     const safe = cameraClearance(p.x,height+1.25,p.z,cx,cy,cz);
     if (safe < 1) actual.set(p.x+cx*safe,height+1.25+cy*safe,p.z+cz*safe);
-    aim.current.lerp(target.current, view.snap ? 1 : Math.min(1, smoothing * 1.25));
+    aim.current.lerp(target.current, view.snap ? 1 : -Math.expm1(-dt * 12.5));
     camera.lookAt(aim.current);
     view.snap = false;
 
