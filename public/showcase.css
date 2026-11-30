@@ -48,14 +48,6 @@ nav a:hover, .footer-content a:hover { color: var(--accent); }
 .quiet-link:hover { color: var(--accent); }
 .hero-feature { position: relative; display: grid; isolation: isolate; min-height: 24rem; aspect-ratio: 1 / 1.08; overflow: hidden; border: 1px solid #674b52; background: #1b151c; text-decoration: none; }
 .hero-feature:hover { border-color: var(--accent); }
-.art { position: relative; overflow: hidden; width: 100%; height: 100%; display: grid; place-items: center; isolation: isolate; }
-.ember { background: radial-gradient(ellipse at 49% 55%, #774039, #33202e 48%, #13131c 85%); }
-.ember::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(132deg, transparent 0 25px, #ffc5a309 26px 27px, transparent 28px 49px); }
-.ember i { position: absolute; width: 43%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 40% 37%, #ffdfb9, #f69f72 61%, #a54f45 91%); box-shadow: 0 0 70px #f8906260; top: 13%; left: 29%; }
-.ember b, .ember span { position: absolute; inset: 35% -8% -1%; }
-.ember b { background: linear-gradient(#5b3540, #2e1e29); clip-path: polygon(0 33%, 15% 25%, 28% 55%, 38% 39%, 51% 62%, 63% 48%, 78% 9%, 88% 25%, 100% 4%, 100% 100%, 0 100%); }
-.ember span { background: linear-gradient(#2b2130, #101017 84%); clip-path: polygon(0 45%, 12% 41%, 20% 50%, 30% 73%, 41% 78%, 50% 87%, 62% 68%, 71% 55%, 80% 58%, 89% 39%, 100% 32%, 100% 100%, 0 100%); }
-.hero-art { position: absolute; inset: 0; z-index: -1; }
 .feature-label { align-self: end; padding: 1.35rem 1.55rem; border-top: 1px solid #ffffff28; background: linear-gradient(90deg, #17141ef5, #17141ed9); }
 .feature-label span { display: block; margin-top: .13rem; font: 1.45rem var(--display); letter-spacing: .06em; }
 .section { padding-block: clamp(3.1rem, 6.5vw, 6rem); }
@@ -66,14 +58,6 @@ nav a:hover, .footer-content a:hover { color: var(--accent); }
 .project-card { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); }
 .project-media { aspect-ratio: 2.2; overflow: hidden; border-bottom: 1px solid var(--line); }
 .project-media img, .case-media img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.violet { background: radial-gradient(ellipse at 50% 45%, #543a71, #1d192e 64%, #141621); }
-.violet i, .violet b, .violet span { grid-area: 1 / 1; width: 26%; aspect-ratio: 1; border: 1px solid #d9aef9; transform: rotate(45deg); box-shadow: 0 0 2rem #bc8df52b; }
-.violet b { width: 34%; opacity: .5; }
-.violet span { width: 42%; opacity: .3; }
-.forest { background: radial-gradient(ellipse at 50% 22%, #4c776e, #243e41 46%, #131d25 86%); }
-.forest i, .forest b, .forest span { position: absolute; inset: 14% 0 0; background: #2e5152; clip-path: polygon(0 72%, 20% 43%, 31% 57%, 55% 4%, 69% 42%, 77% 32%, 100% 68%, 100% 100%, 0 100%); }
-.forest b { transform: scaleX(-1); inset: 35% 0 0; background: #234043; }
-.forest span { inset: 62% 0 0; background: #162a2f; }
 .card-copy { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: .58rem; padding: clamp(1.1rem, 2.5vw, 1.75rem); }
 .card-copy h3 a { text-decoration: none; }
 .card-copy h3 a:hover { color: var(--accent); }
@@ -142,6 +126,14 @@ figcaption { margin-top: .35rem; color: var(--muted); font-size: .875rem; }
 .adventure-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% center; z-index: -1; }
 .adventure-feature .feature-label { background: #1c2d23ee; }
 .portfolio-intro { border-bottom: 1px solid var(--line); }
+.project-reel { width: 100%; height: 100%; min-height: 9rem; display: flex; flex-direction: column; justify-content: center; padding: clamp(.9rem, 4vw, 2.7rem); gap: .24rem; border-left: 3px solid #d4c29a; color: #fff5df; }
+.project-reel.ember { background: linear-gradient(120deg, #482a25, #281e22); }
+.project-reel.violet { background: linear-gradient(120deg, #37314e, #251f33); }
+.project-reel.forest { background: linear-gradient(120deg, #264b40, #192b26); }
+.project-reel strong { font: 400 clamp(1.6rem, 5vw, 3.45rem)/1.05 Georgia, serif; letter-spacing: -.025em; }
+.project-reel span { font-size: .82rem; color: #eadcc6; }
+.project-reel span:last-child { margin-top: .55rem; }
+.case-media .project-reel { min-height: min(29vw, 15rem); }
 .band { background: #1b2b22; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }

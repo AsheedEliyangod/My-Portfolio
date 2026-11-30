@@ -14,7 +14,7 @@ const approach = (current, target, amount) => current + (target - current) * amo
 
 export function resetPlayer(game) {
   const [x, z] = game.round ? [14.6, 8.3] : spawn;
-  Object.assign(game.player, { x, z, y: ground(x, z), vx: 0, vz: 0, vy: 0, onGround: true, angle: Math.PI, speed: 0, gait: 0, time: 0 });
+  Object.assign(game.player, { x, z, y: ground(x, z), vx: 0, vz: 0, vy: 0, onGround: true, angle: Math.PI, speed: 0, gait: 0, time: 0, jumpBuffer: 0, landing: 0, turn: 0, pounceLeft: 0, lunge: 0 });
   Object.assign(game.view, { yaw: 0, pitch: .24, distance: 7.2, snap: true });
 }
 
@@ -28,20 +28,21 @@ export function createGame() {
   try { best = Number(localStorage.getItem(RECORD)) || 0; } catch { /* storage unavailable */ }
   const game = {
     player: {}, view: {}, random: randomSeed(827), best, round: null,
-    input: { keys: new Set() }, collected: new Set(), published: "",
+    input: { keys: new Set() }, collected: new Set(), feedback: null,
   };
   clearInput(game.input);
   resetPlayer(game);
   game.rabbits = Array.from({ length: 6 }, (_, index) => ({
     index, x: 16 + index % 3 * 2.7, z: 6.8 + Math.floor(index / 3) * 5.3, y: 0,
-    angle: 0, direction: index * 2, decision: .2 + index * .2, phase: index, sleep: 0, color: ["#d6bba2", "#ddd3c1", "#9d806b"][index % 3],
+    angle: 0, direction: index * 2, decision: .2 + index * .2, phase: index, sleep: 0, speed: 0, shy: 0, color: ["#d6bba2", "#ddd3c1", "#9d806b"][index % 3],
   }));
   return game;
 }
 
 export function startRound(game) {
   game.round = { score: 0, remaining: duration, finished: false };
-  game.rabbits.forEach((rabbit, i) => Object.assign(rabbit, { x: 16 + i % 3 * 2.7, z: 6.8 + Math.floor(i / 3) * 5.3, sleep: 0, decision: .2 + i * .2 }));
+  game.feedback = null;
+  game.rabbits.forEach((rabbit, i) => Object.assign(rabbit, { x: 16 + i % 3 * 2.7, z: 6.8 + Math.floor(i / 3) * 5.3, sleep: 0, speed: 0, shy: 0, decision: .2 + i * .2 }));
   resetPlayer(game);
   clearInput(game.input);
 }
@@ -68,17 +69,28 @@ export function nearestLandmark(player) {
 
 export function updatePlayer(game, dt) {
   const { player: p, input, view } = game;
-  const pressed = (...codes) => codes.some((code) => input.keys.has(code));
+  const keys = input.keys;
+  const pressed = (a, b) => keys.has(a) || keys.has(b);
   const x = Number(pressed("KeyD", "ArrowRight")) - Number(pressed("KeyA", "ArrowLeft")) + input.x;
   const z = Number(pressed("KeyS", "ArrowDown")) - Number(pressed("KeyW", "ArrowUp")) + input.y;
   const divisor = Math.max(1, Math.hypot(x, z));
   const speed = input.sprint || pressed("ShiftLeft", "ShiftRight") ? 7.7 : 4.25;
   const sin = Math.sin(view.yaw), cos = Math.cos(view.yaw);
-  const smoothing = 1 - Math.exp(-dt * (p.onGround ? 12 : 4.2));
-  p.vx = approach(p.vx, (x * cos + z * sin) * speed / divisor, smoothing);
-  p.vz = approach(p.vz, (z * cos - x * sin) * speed / divisor, smoothing);
-  if (input.jump && p.onGround) { p.vy = 5.45; p.onGround = false; }
+  const moving = Math.hypot(x, z) > .04;
+  const smoothing = 1 - Math.exp(-dt * (p.onGround ? (moving ? 16 : 20) : 6));
+  const boost = p.lunge > 0 ? 7.2 : 0;
+  p.vx = approach(p.vx, boost ? Math.sin(p.angle) * boost : (x * cos + z * sin) * speed / divisor, boost ? 1 : smoothing);
+  p.vz = approach(p.vz, boost ? Math.cos(p.angle) * boost : (z * cos - x * sin) * speed / divisor, boost ? 1 : smoothing);
+  p.pounceLeft = Math.max(0, p.pounceLeft - dt);
+  p.lunge = Math.max(0, p.lunge - dt);
+  p.landing = Math.max(0, p.landing - dt * 6);
+  p.jumpBuffer = input.jump ? .13 : Math.max(0, p.jumpBuffer - dt);
   input.jump = false;
+  if (p.jumpBuffer > 0 && p.onGround) {
+    p.vy = 5.55;
+    p.onGround = false;
+    p.jumpBuffer = 0;
+  }
 
   const nextX = p.x + p.vx * dt;
   const nextZ = p.z + p.vz * dt;
@@ -87,17 +99,26 @@ export function updatePlayer(game, dt) {
   if (!blocked(p.x, nextZ)) p.z = nextZ;
   else p.vz = 0;
 
-  p.vy -= dt * 17.5;
-  p.y += p.vy * dt;
   const floor = ground(p.x, p.z);
-  if (p.y <= floor) { p.y = floor; p.vy = 0; p.onGround = true; }
+  if (p.onGround) p.y = floor;
+  else {
+    p.vy -= dt * 17.5;
+    p.y += p.vy * dt;
+    if (p.y <= floor) {
+      p.landing = Math.min(.9, Math.abs(p.vy) / 7);
+      p.y = floor; p.vy = 0; p.onGround = true;
+    }
+  }
+  p.turn = approach(p.turn, 0, Math.min(1, dt * 7));
   p.speed = Math.hypot(p.vx, p.vz);
   if (p.speed > .11) {
     const desired = Math.atan2(p.vx, p.vz);
     const delta = Math.atan2(Math.sin(desired - p.angle), Math.cos(desired - p.angle));
-    p.angle += delta * (1 - Math.exp(-dt * 15));
+    p.turn = approach(p.turn, clamp(delta, -1, 1), Math.min(1, dt * 12));
+    p.angle += delta * (1 - Math.exp(-dt * (p.onGround ? 18 : 12)));
   }
-  p.gait += dt * p.speed * 3.15;
+  p.gait += dt * p.speed * (p.speed > 5 ? 2.85 : 3.5);
+  if (p.lunge > 0) catchRabbit(game, 1.2);
   p.time += dt;
   if (!Number.isFinite(p.y) || p.y < -5 || Math.abs(p.x) > bounds.x || Math.abs(p.z) > bounds.z) resetPlayer(game);
   crystals.forEach(([cx, cz], index) => {
@@ -116,46 +137,52 @@ export function updateRabbits(game, dt) {
       rabbit.decision = 0;
     }
     rabbit.decision -= dt;
-    const nearby = distance(player, rabbit) < 4.8;
-    if (nearby || rabbit.decision < 0) {
-      rabbit.direction = nearby ? Math.atan2(rabbit.x - player.x, rabbit.z - player.z) : random() * Math.PI * 2;
-      rabbit.idle = !nearby && random() < .42;
-      rabbit.decision = .6 + random() * 1.6;
+    const nearby = distance(player, rabbit) < 4.65;
+    rabbit.shy = nearby ? Math.min(.2, rabbit.shy + dt) : Math.max(0, rabbit.shy - dt);
+    const fleeing = rabbit.shy >= .105;
+    if (rabbit.decision <= 0 || fleeing) {
+      const awayX = rabbit.x - player.x, awayZ = rabbit.z - player.z;
+      const edgeX = Math.max(0, meadow.minX + 2 - rabbit.x) - Math.max(0, rabbit.x - meadow.maxX + 2);
+      const edgeZ = Math.max(0, meadow.minZ + 2 - rabbit.z) - Math.max(0, rabbit.z - meadow.maxZ + 2);
+      rabbit.direction = fleeing ? Math.atan2(awayX + edgeX * 3.1, awayZ + edgeZ * 3.1) + Math.sin(rabbit.phase * .25 + rabbit.index) * .31 : random() * Math.PI * 2;
+      rabbit.idle = !fleeing && random() < .44;
+      rabbit.decision = .65 + random() * 1.3;
     }
-    const speed = nearby ? 3.9 : rabbit.idle ? 0 : 1.05;
-    const nx = rabbit.x + Math.sin(rabbit.direction) * speed * dt;
-    const nz = rabbit.z + Math.cos(rabbit.direction) * speed * dt;
-    if (nx < meadow.minX || nx > meadow.maxX || nz < meadow.minZ || nz > meadow.maxZ || blocked(nx, nz, .14)) {
-      rabbit.x = clamp(nx, meadow.minX + .01, meadow.maxX - .01);
-      rabbit.z = clamp(nz, meadow.minZ + .01, meadow.maxZ - .01);
-      rabbit.direction = Math.atan2(18 - rabbit.x, 8 - rabbit.z);
-      rabbit.decision = .75;
-      if (distance(player, rabbit) < 3) {
-        rabbit.x += Math.sin(rabbit.direction) * dt * 2;
-        rabbit.z += Math.cos(rabbit.direction) * dt * 2;
-      }
-    } else {
-      rabbit.x = nx;
-      rabbit.z = nz;
-    }
-    rabbit.angle = rabbit.direction;
-    rabbit.phase += dt * (nearby ? 20 : 9);
-    rabbit.y = ground(rabbit.x, rabbit.z) + (speed ? Math.abs(Math.sin(rabbit.phase)) * (nearby ? .21 : .085) : 0);
+    const turn = rabbit.direction - rabbit.angle;
+    rabbit.angle += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 13));
+    rabbit.speed = approach(rabbit.speed, fleeing ? 4.25 : rabbit.idle ? 0 : 1.02, 1 - Math.exp(-dt * 9));
+    const nx = clamp(rabbit.x + Math.sin(rabbit.angle) * rabbit.speed * dt, meadow.minX, meadow.maxX);
+    const nz = clamp(rabbit.z + Math.cos(rabbit.angle) * rabbit.speed * dt, meadow.minZ, meadow.maxZ);
+    if (!blocked(nx, nz, .14)) { rabbit.x = nx; rabbit.z = nz; }
+    else { rabbit.direction = Math.atan2(18 - rabbit.x, 8 - rabbit.z); rabbit.decision = .18; }
+    rabbit.phase += dt * (6 + rabbit.speed * 3);
+    rabbit.y = ground(rabbit.x, rabbit.z) + Math.max(0, Math.sin(rabbit.phase)) * Math.min(.22, rabbit.speed * .06);
   }
 }
 
 export function pounce(game) {
   const { player, round } = game;
+  if (!round || round.finished || player.pounceLeft > 0 || !player.onGround) return false;
+  player.pounceLeft = .44;
+  player.lunge = .18;
+  player.vy = 3.1;
+  player.onGround = false;
+  return catchRabbit(game, 2.25);
+}
+
+function catchRabbit(game, maxRange) {
+  const { player, round } = game;
   if (!round || round.finished) return false;
   let target;
-  let range = 2.35;
+  let range = maxRange;
   for (const rabbit of game.rabbits) {
     const d = distance(player, rabbit);
     if (rabbit.sleep <= 0 && d < range) { range = d; target = rabbit; }
   }
-  if (player.onGround) { player.vy = 3.3; player.onGround = false; }
   if (!target) return false;
   target.sleep = 2.6;
   round.score += 1;
+  player.lunge = 0;
+  game.feedback = { x: target.x, z: target.z, time: player.time, score: round.score };
   return true;
 }

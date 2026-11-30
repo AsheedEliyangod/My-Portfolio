@@ -21,7 +21,7 @@ function media(project) {
     const { file, alt, width, height } = project.image;
     return `<img src="${escape(file)}" alt="${escape(alt)}" width="${width}" height="${height}" loading="lazy" decoding="async">`;
   }
-  return `<div class="art ${project.theme}" aria-hidden="true"><i></i><b></b><span></span></div>`;
+  return `<div class="project-reel ${project.theme}"><span>${escape(project.type)}</span><strong>${escape(project.name)}</strong><span>Project media pending</span></div>`;
 }
 
 function navigation() {

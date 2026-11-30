@@ -42,7 +42,29 @@ export function blocked(x, z, padding = 0.29) {
 }
 
 export function ground(x, z) {
-  return 0.13 * Math.sin(x * 0.16) * Math.cos(z * 0.19) + 0.08 * Math.sin(z * 0.35);
+  const ridge = 1.35 * Math.exp(-((x + 13) ** 2 + (z - 14) ** 2) / 150);
+  const hill = 1.65 * Math.exp(-((x - 22) ** 2 + (z + 17) ** 2) / 110);
+  const hollow = .42 * Math.exp(-((x - 19) ** 2 + (z - 17) ** 2) / 46);
+  return ridge + hill - hollow + .21 * Math.sin(x * .16) * Math.cos(z * .19) + .09 * Math.sin(z * .35);
+}
+
+export function cameraClearance(x, y, z, dx, dy, dz) {
+  let limit = 1;
+  for (const [ox, oz, width, depth] of obstacles) {
+    const radiusX = width + .16, radiusZ = depth + .16;
+    if ((Math.abs(dx) < .001 && Math.abs(x - ox) > radiusX) ||
+        (Math.abs(dz) < .001 && Math.abs(z - oz) > radiusZ)) continue;
+    const ax = Math.abs(dx) < .001 ? -Infinity : (ox - radiusX - x) / dx;
+    const bx = Math.abs(dx) < .001 ? Infinity : (ox + radiusX - x) / dx;
+    const az = Math.abs(dz) < .001 ? -Infinity : (oz - radiusZ - z) / dz;
+    const bz = Math.abs(dz) < .001 ? Infinity : (oz + radiusZ - z) / dz;
+    const near = Math.max(.10, Math.min(ax, bx), Math.min(az, bz));
+    const far = Math.min(limit, Math.max(ax, bx), Math.max(az, bz));
+    if (near <= far && y + dy * near < ground(ox, oz) + (width > 1 ? 3.55 : 2.4)) {
+      limit = Math.max(.10, near - .045);
+    }
+  }
+  return limit;
 }
 
 export function randomSeed(seed) {

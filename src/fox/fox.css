@@ -70,6 +70,33 @@ kbd { display: inline-block; padding: .1rem .37rem; margin-right: .35rem; border
   .fox-welcome p { margin-block: .35rem; }
   .fox-welcome .fox-links { margin-top: .3rem; }
 }
+
+.fox-top { background: linear-gradient(180deg, #18281eea, #18281e00); }
+.fox-welcome {
+  left: clamp(.85rem, 5vw, 5rem); bottom: clamp(1.2rem, 7vh, 4.5rem); width: min(26rem, calc(100% - 1.7rem));
+  border-color: #b0ad7f; background: linear-gradient(155deg, #17291ff8, #263b2eec);
+}
+.fox-welcome h1 { font-size: clamp(2.65rem, 5.05vw, 4.3rem); }
+.fox-welcome p:not(.fox-kicker), .fox-dialog p:not(.fox-kicker) { color: #e2e8ce; }
+.fox-status { font-variant-numeric: tabular-nums; }
+.fox-score { min-width: min(13.7rem, 50vw); box-shadow: 0 .4rem 1.2rem #17251d3d; }
+.fox-score header, .fox-score-details { display: flex; justify-content: space-between; align-items: baseline; gap: .48rem; }
+.fox-score time { color: #f3d8a1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.fox-score-details { font-size: .86rem; color: #e3e8cd; }
+.fox-clock { height: .25rem; background: #4d6151; border-radius: 1rem; overflow: hidden; }
+.fox-clock span { height: 100%; display: block; background: #f1d191; transition: width .32s linear; }
+.fox-score-hit { animation: score-hit .43s ease-out; transform-origin: left; }
+@keyframes score-hit { 25% { transform: scale(1.2); color: #ffe1a3; } }
+.fox-interact { background: #263a2df2; padding: .42rem .83rem .42rem .52rem; }
+.fox-hint kbd { margin: 0 .36rem 0 .65rem; font-size: .78rem; }
+.fox-hint kbd:first-child { margin-left: 0; }
+.fox-hint > span { margin-inline-start: .85rem; color: #d7e6c8; }
+.fox-dialog { background: linear-gradient(152deg, #263b2e, #1d3026); }
+.fox-dialog p { max-width: 53ch; }
+@media (max-width: 680px) {
+  .fox-welcome { bottom: max(1rem, env(safe-area-inset-bottom)); }
+  .fox-welcome h1 { font-size: clamp(2.5rem, 11vw, 3.45rem); }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; }
 }

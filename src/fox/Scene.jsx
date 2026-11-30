@@ -1,16 +1,18 @@
 import { useEffect, useRef, Suspense } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Vector3 } from "three";
-import { Fox, Rabbit } from "./animals.jsx";
+import { CatchBurst, Fox, Rabbit } from "./animals.jsx";
 import { finishRound, nearestLandmark, pounce, updatePlayer, updateRabbits } from "./game.js";
-import { blocked, ground } from "./world.js";
+import { cameraClearance, ground } from "./world.js";
 import Woodland from "./Woodland.jsx";
 
 function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, auto, maxDpr }) {
   const target = useRef(new Vector3());
+  const cameraFraction = useRef(1);
+  const followHeight = useRef(0);
   const desired = useRef(new Vector3());
   const aim = useRef(new Vector3());
-  const frame = useRef({ elapsed: 0, count: 0, frames: 0, ready: false, dpr: maxDpr, complexity: "" });
+  const frame = useRef({ elapsed: 0, count: 0, frames: 0, ready: false, dpr: maxDpr, last: {} });
   const { camera, size, setDpr } = useThree();
   useEffect(() => {
     camera.fov = size.width < 680 ? 55 : 49;
@@ -22,9 +24,12 @@ function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, a
     ++sample.frames;
     if (sample.frames === 2) { sample.ready = true; onReady(); }
     if (!paused && active) {
-      const dt = Math.min(delta, .045);
-      updatePlayer(game, dt);
-      updateRabbits(game, dt);
+      const elapsed = Math.min(delta, .15);
+      const steps = Math.max(1, Math.ceil(elapsed / (1 / 60)));
+      for (let i = 0; i < steps; i++) {
+        updatePlayer(game, elapsed / steps);
+        updateRabbits(game, elapsed / steps);
+      }
       if (game.round && !game.round.finished) {
         game.round.remaining = Math.max(0, game.round.remaining - delta);
         if (!game.round.remaining) finishRound(game);
@@ -44,19 +49,21 @@ function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, a
     const d = view.distance * (mobile ? 1.10 : 1);
     const forward = Math.cos(view.pitch);
     const dx = Math.sin(view.yaw) * d * forward, dz = Math.cos(view.yaw) * d * forward;
-    let factor = 1;
-    for (let t = .15; t <= 1; t += .13) {
-      const height = p.y + 1.3 + t * Math.sin(view.pitch) * d;
-      if (height < 3.5 && blocked(p.x + dx * t, p.z + dz * t, .1)) {
-        factor = Math.max(.16, t - .14);
-        break;
-      }
-    }
+    const dt = Math.min(delta, .1);
+    const rise = Math.sin(view.pitch) * d;
+    const floor = ground(p.x, p.z);
+    const desiredHeight = floor + (p.y - floor) * .45;
+    const smoothing = view.snap ? 1 : 1 - Math.exp(-dt * 10);
+    followHeight.current += (desiredHeight - followHeight.current) * smoothing;
+    const height = followHeight.current;
+    const clearance = cameraClearance(p.x, height + 1.25, p.z, dx, rise, dz);
+    const clipped = clearance < cameraFraction.current;
+    cameraFraction.current = view.snap || clipped ? clearance : cameraFraction.current + (clearance - cameraFraction.current) * (1 - Math.exp(-dt * 4));
+    const factor = cameraFraction.current;
     const x = p.x + dx * factor, z = p.z + dz * factor;
-    desired.current.set(x, Math.max(ground(x, z) + .85, p.y + 1.3 + Math.sin(view.pitch) * d * factor), z);
-    target.current.set(p.x - Math.sin(view.yaw) * 1.25, p.y + 1.05, p.z - Math.cos(view.yaw) * 1.25);
-    const smoothing = view.snap ? 1 : 1 - Math.exp(-Math.min(delta, .06) * 8);
-    camera.position.lerp(desired.current, smoothing);
+    desired.current.set(x, Math.max(ground(x, z) + .85, height + 1.25 + rise * factor), z);
+    target.current.set(p.x - Math.sin(view.yaw) * 1.18, height + 1.12, p.z - Math.cos(view.yaw) * 1.18);
+    camera.position.lerp(desired.current, clipped ? 1 : smoothing);
     aim.current.lerp(target.current, view.snap ? 1 : Math.min(1, smoothing * 1.25));
     camera.lookAt(aim.current);
     view.snap = false;
@@ -65,21 +72,24 @@ function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, a
     sample.count++;
     if (sample.elapsed > 2.5) {
       const fps = Math.round(sample.count / sample.elapsed);
-      game.metrics = { fps, calls: gl.info.render.calls, triangles: gl.info.render.triangles };
+      game.metrics = { fps, ms: Math.round(sample.elapsed * 1000 / sample.count), calls: gl.info.render.calls, triangles: gl.info.render.triangles };
       if (auto && fps < 37 && sample.dpr > .7) {
         sample.dpr = Math.max(.7, sample.dpr - .15);
         setDpr(sample.dpr);
       }
       sample.elapsed = sample.count = 0;
-      sample.complexity = JSON.stringify(game.metrics);
     }
     const spot = nearestLandmark(p);
     const round = game.round;
     const remaining = round ? Math.ceil(round.remaining) : 0;
-    const key = [spot, remaining, round?.score, round?.finished, game.collected.size, game.best, sample.complexity].join("|");
-    if (key !== game.published) {
-      game.published = key;
-      onUpdate({ spot, remaining, score: round?.score ?? 0, finished: round?.finished ?? false, collected: new Set(game.collected), best: game.best, metrics: game.metrics });
+    const last = sample.last;
+    const score = round?.score ?? 0;
+    const finished = round?.finished ?? false;
+    if (last.spot !== spot || last.remaining !== remaining || last.score !== score || last.finished !== finished ||
+        last.crystals !== game.collected.size || last.best !== game.best || last.metrics !== game.metrics) {
+      const collected = last.crystals === game.collected.size ? last.collected : new Set(game.collected);
+      Object.assign(last, { spot, remaining, score, finished, crystals: game.collected.size, collected, best: game.best, metrics: game.metrics });
+      onUpdate({ spot, remaining, score, finished, collected, best: game.best, metrics: game.metrics });
     }
   }, -1);
   return null;
@@ -105,6 +115,7 @@ export default function Scene({ quality, game, active, paused, hidden, collected
       <Driver key={quality} game={game} active={active} paused={paused} hidden={hidden} onUpdate={onUpdate} onReady={onReady} onInteract={onInteract} maxDpr={dpr} auto={quality === "auto"} />
       <Woodland quality={effective} collected={collected} onLandmark={onInteract} />
       <Fox game={game} />
+      <CatchBurst game={game} />
       {game.rabbits.map((rabbit) => <Rabbit rabbit={rabbit} key={rabbit.index} />)}
     </Suspense>
   </Canvas>;

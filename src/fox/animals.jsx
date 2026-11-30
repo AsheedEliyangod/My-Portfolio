@@ -1,101 +1,190 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { CanvasTexture } from "three";
+import { CanvasTexture, Color, ConeGeometry, SphereGeometry, Vector3 } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { ground } from "./world.js";
 
-function Shape({ type = "sphere", args = [1, 10, 8], position, rotation, scale, color }) {
-  return (
-    <mesh position={position} rotation={rotation} scale={scale}>
-      {type === "cone" ? <coneGeometry args={args} /> : <sphereGeometry args={args} />}
-      <meshStandardMaterial color={color} roughness={0.87} flatShading />
-    </mesh>
-  );
+const russet = "#d26a32";
+const amber = "#e99149";
+const dusk = "#513236";
+const cream = "#fff1d0";
+
+function part(color, position, scale, tilt = 0, ear = false) {
+  return { color, position, scale, tilt, ear };
 }
 
-const orange = "#e08332";
-const dark = "#452b30";
-const white = "#fff0c9";
-const legs = [[-0.26, 0.46], [0.26, 0.46], [-0.26, -0.43], [0.26, -0.43]];
+function bake(parts) {
+  const shapes = parts.map(({ color, position, scale, tilt, ear }) => {
+    const shape = ear ? new ConeGeometry(1, 2, 5) : new SphereGeometry(1, 12, 8);
+    shape.scale(...scale);
+    shape.rotateZ(tilt);
+    shape.translate(...position);
+    const tint = new Color(color);
+    const attribute = shape.attributes.position.clone();
+    for (let i = 0; i < attribute.count; i++) attribute.setXYZ(i, tint.r, tint.g, tint.b);
+    shape.setAttribute("color", attribute);
+    return shape;
+  });
+  const geometry = mergeGeometries(shapes);
+  shapes.forEach((shape) => shape.dispose());
+  return geometry;
+}
+
+const torso = [
+  part(russet, [0, .64, -.08], [.30, .28, .68]),
+  part(amber, [0, .65, -.45], [.29, .27, .35]),
+  part(cream, [0, .50, .14], [.24, .15, .39]),
+  part(amber, [0, .78, .43], [.275, .29, .30]),
+  part(cream, [0, .67, .58], [.229, .25, .17]),
+];
+const mask = [
+  part(russet, [0, .08, .03], [.30, .237, .31]),
+  part(cream, [0, -.04, .25], [.229, .13, .25]),
+  part(amber, [0, .045, .29], [.164, .115, .20]),
+  part(dusk, [0, .035, .482], [.081, .052, .068]),
+];
+for (const side of [-1, 1]) mask.push(
+  part(russet, [side * .212, .326, -.036], [.131, .258, .12], -side * .23, true),
+  part("#99565a", [side * .222, .337, .034], [.073, .172, .056], -side * .23, true),
+  part(cream, [side * .207, -.054, .153], [.136, .10, .19], side * .23),
+  part(dusk, [side * .228, .118, .226], [.040, .045, .032]),
+  part("#fff3da", [side * .232, .132, .253], [.014, .014, .009]),
+);
+const foreleg = [
+  part(russet, [0, -.13, 0], [.087, .205, .11]),
+  part(dusk, [0, -.32, .015], [.065, .157, .07]),
+  part(dusk, [0, -.435, .067], [.081, .068, .117]),
+];
+const hindleg = [
+  part(amber, [0, -.092, -.042], [.126, .174, .152]),
+  part(russet, [0, -.239, -.09], [.076, .14, .09]),
+  part(dusk, [0, -.37, -.026], [.075, .105, .084]),
+  part(dusk, [0, -.435, .055], [.086, .067, .114]),
+];
+const brush = [
+  part(russet, [0, .023, -.31], [.164, .178, .41]),
+  part(amber, [0, .08, -.63], [.222, .215, .45]),
+  part(cream, [0, .15, -.92], [.171, .159, .32]),
+];
+const feet = [[-.21, .40], [.21, .40], [-.22, -.42], [.22, -.42]];
+
+function softShade() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 48;
+  const ctx = canvas.getContext("2d");
+  const gradient = ctx.createRadialGradient(24, 24, 1, 24, 24, 23);
+  gradient.addColorStop(0, "rgba(29,36,22,.56)");
+  gradient.addColorStop(.55, "rgba(29,36,22,.22)");
+  gradient.addColorStop(1, "rgba(29,36,22,0)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 48, 48);
+  return new CanvasTexture(canvas);
+}
 
 export function Fox({ game }) {
   const root = useRef();
   const body = useRef();
+  const head = useRef();
   const shadow = useRef();
-  const shade = useMemo(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 48;
-    const ctx = canvas.getContext("2d");
-    const gradient = ctx.createRadialGradient(24, 24, 1, 24, 24, 23);
-    gradient.addColorStop(0, "rgba(28,36,17,.53)");
-    gradient.addColorStop(1, "rgba(28,36,17,0)");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 48, 48);
-    return new CanvasTexture(canvas);
-  }, []);
-  useEffect(() => () => shade.dispose(), [shade]);
   const tail = useRef();
-  const feet = useRef([]);
-  useFrame(() => {
+  const legs = useRef([]);
+  const previous = useRef({ stride: 0, run: 0, lift: 0, pitch: 0 });
+  const rig = useMemo(() => [torso, mask, foreleg, hindleg, brush].map(bake), []);
+  const shade = useMemo(softShade, []);
+  useEffect(() => () => { shade.dispose(); rig.forEach((geometry) => geometry.dispose()); }, [shade, rig]);
+  useFrame((_, dt) => {
     const p = game.player;
-    const amount = Math.min(p.speed / 3, 1);
+    const smoothing = 1 - Math.exp(-Math.min(dt, .1) * 15);
+    const state = previous.current;
+    state.stride += (Math.min(p.speed / 3.5, 1) - state.stride) * smoothing;
+    state.run += (Math.max(0, Math.min(1, (p.speed - 4) / 3.5)) - state.run) * smoothing;
+    state.lift += ((p.onGround ? 0 : 1) - state.lift) * smoothing;
+    const attack = p.lunge > 0;
+    const lean = p.onGround ? .07 * state.run : p.vy > 0 ? -.21 : .18;
+    state.pitch += ((attack ? -.25 : lean) - state.pitch) * smoothing;
     const floor = ground(p.x, p.z);
-    shadow.current.position.set(p.x, floor + .061, p.z);
-    shadow.current.material.opacity = Math.max(.24, 1 - (p.y - floor) * .56);
+    shadow.current.position.set(p.x, floor + .052, p.z);
+    shadow.current.rotation.z = -p.angle;
+    shadow.current.material.opacity = Math.max(.27, 1 - (p.y - floor) * .62);
     root.current.position.set(p.x, p.y, p.z);
     root.current.rotation.y = p.angle;
-    body.current.position.y = p.onGround ? Math.cos(p.gait * 2) * 0.035 * amount : 0.05;
-    body.current.rotation.x = p.onGround ? 0 : -0.13;
-    tail.current.rotation.y = Math.sin(p.time * 3.2) * (0.26 + amount * 0.12);
-    tail.current.rotation.x = -0.1 + Math.cos(p.time * 2.4) * 0.12;
-    feet.current.forEach((leg, index) => {
-      leg.rotation.x = p.onGround ? Math.sin(p.gait + (index === 0 || index === 3 ? 0 : Math.PI)) * 0.66 * amount : (index < 2 ? -0.52 : 0.52);
-    });
+    const breathe = Math.sin(p.time * 2.7) * .014 * (1 - state.stride);
+    body.current.position.y = breathe + (Math.cos(p.gait * 2) * .026 + Math.sin(p.gait) * .055 * state.run) * state.stride - p.landing * .075;
+    body.current.rotation.set(state.pitch, 0, -.115 * p.turn * state.stride);
+    head.current.rotation.x = -state.pitch * .6 - .031 * Math.sin(p.gait * 2) * state.stride;
+    head.current.rotation.y = -.15 * p.turn;
+    tail.current.rotation.y = Math.sin(p.time * (3.15 + state.run)) * (.22 + .08 * state.stride) - .17 * p.turn;
+    tail.current.rotation.x = .09 + state.run * .16 + .11 * Math.sin(p.time * 2.5) - .22 * state.lift;
+    for (let i = 0; i < legs.current.length; i++) {
+      const swing = Math.sin(p.gait + (i === 0 || i === 3 ? 0 : Math.PI) + (i % 2) * .72 * state.run);
+      const tucked = attack ? (i < 2 ? -1.05 : .78) : (i < 2 ? -.54 : .56);
+      legs.current[i].rotation.x = swing * state.stride * (.52 + .47 * state.run) * (1 - state.lift) + tucked * state.lift;
+      legs.current[i].position.y = .50 + Math.max(0, swing) * .057 * state.stride * (1 - state.lift);
+    }
   });
+  const skin = useMemo(() => new Color("#ffffff"), []);
   return <>
     <mesh ref={shadow} rotation={[-Math.PI / 2, 0, 0]}>
-      <planeGeometry args={[1.35, 2.5]} /><meshBasicMaterial map={shade} transparent depthWrite={false} />
+      <planeGeometry args={[1.52, 2.66]} /><meshBasicMaterial map={shade} transparent depthWrite={false} />
     </mesh>
-    <group ref={root} rotation={[0, Math.PI, 0]}>
-    <group ref={body}>
-      <Shape position={[0, .63, 0]} scale={[.36, .32, .69]} color={orange} />
-      <Shape position={[0, .64, .48]} scale={[.29, .34, .34]} color={white} />
-      <Shape position={[0, .92, .57]} scale={[.37, .34, .39]} color={orange} />
-      <Shape position={[0, .85, .85]} scale={[.26, .17, .34]} color={white} />
-      <Shape position={[0, .88, 1.09]} scale={[.115, .077, .085]} color={dark} />
-      {[-1, 1].map((side) => <group key={side}>
-        <Shape type="cone" args={[.17, .43, 4]} position={[side * .24, 1.28, .53]} rotation={[0, .78, -side * .24]} color={orange} />
-        <Shape type="cone" args={[.095, .27, 3]} position={[side * .25, 1.28, .61]} rotation={[0, 0, -side * .24]} color="#7b4145" />
-        <Shape position={[side * .24, 1.01, .82]} scale={[.059, .059, .039]} color={dark} />
-        <Shape position={[side * .245, 1.032, .85]} scale={[.015, .015, .01]} color={white} />
-        <Shape position={[side * .27, .83, .74]} scale={[.14, .11, .15]} color={white} />
-      </group>)}
-      {legs.map(([x, z], index) => <group key={index} ref={(node) => { feet.current[index] = node; }} position={[x, .55, z]}>
-        <Shape position={[0, -.16, 0]} scale={[.102, .24, .12]} color={orange} />
-        <Shape position={[0, -.4, .055]} scale={[.105, .15, .15]} color={dark} />
-      </group>)}
-      <group ref={tail} position={[0, .65, -.51]}>
-        <Shape position={[0, .13, -.51]} rotation={[.28, 0, 0]} scale={[.22, .24, .58]} color={orange} />
-        <Shape position={[0, .235, -.91]} rotation={[.24, 0, 0]} scale={[.16, .18, .28]} color={white} />
+    <group ref={root}>
+      <group ref={body}>
+        <mesh geometry={rig[0]}><meshStandardMaterial color={skin} vertexColors roughness={.85} /></mesh>
+        <mesh ref={head} geometry={rig[1]} position={[0, .94, .64]}><meshStandardMaterial vertexColors roughness={.82} /></mesh>
+        {feet.map(([x, z], i) => <mesh key={i} ref={(node) => { legs.current[i] = node; }} geometry={rig[i < 2 ? 2 : 3]} position={[x, .5, z]}>
+          <meshStandardMaterial vertexColors roughness={.9} />
+        </mesh>)}
+        <mesh ref={tail} geometry={rig[4]} position={[0, .63, -.52]}><meshStandardMaterial vertexColors roughness={.88} /></mesh>
       </group>
     </group>
-  </group></>;
+  </>;
 }
 
 export function Rabbit({ rabbit }) {
   const mesh = useRef();
+  const geometry = useMemo(() => {
+    const shapes = [
+      part(rabbit.color, [0, .22, -.035], [.2, .24, .31]),
+      part(rabbit.color, [0, .35, .23], [.167, .175, .181]),
+      part("#fcf1da", [0, .22, -.31], [.103, .103, .107]),
+      part("#f0d7bd", [0, .30, .35], [.114, .085, .088]),
+    ];
+    for (const side of [-1, 1]) shapes.push(
+      part(rabbit.color, [side * .102, .57, .205], [.064, .195, .057], -side * .17),
+      part("#c78888", [side * .109, .597, .242], [.031, .136, .031], -side * .17),
+      part(dusk, [side * .123, .402, .33], [.030, .036, .024]),
+    );
+    return bake(shapes);
+  }, [rabbit.color]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
   useFrame(() => {
-    mesh.current.visible = rabbit.sleep <= 0;
-    mesh.current.position.set(rabbit.x, rabbit.y, rabbit.z);
-    mesh.current.rotation.y = rabbit.angle;
+    const node = mesh.current;
+    node.visible = rabbit.sleep <= 0;
+    node.position.set(rabbit.x, rabbit.y, rabbit.z);
+    node.rotation.y = rabbit.angle;
+    const bounce = Math.sin(rabbit.phase * 2) * Math.min(.14, (rabbit.speed || 0) * .037);
+    node.scale.set(1 - bounce * .3, 1 + bounce, 1 - bounce * .45);
   });
-  return <group ref={mesh}>
-    <Shape position={[0, .24, 0]} scale={[.2, .24, .31]} color={rabbit.color} />
-    <Shape position={[0, .35, .25]} scale={[.17, .18, .18]} color={rabbit.color} />
-    <Shape position={[0, .24, -.28]} scale={[.11, .105, .11]} color="#fff1d4" />
-    {[-1, 1].map((side) => <group key={side} position={[side * .09, .53, .24]} rotation={[.25, 0, side * -.18]}>
-      <Shape position={[0, .08, 0]} scale={[.065, .18, .065]} color={rabbit.color} />
-      <Shape position={[0, .08, .045]} scale={[.033, .12, .023]} color="#bc7981" />
-      <Shape position={[side * .025, -.17, .13]} scale={[.03, .035, .025]} color="#3b2b2a" />
-    </group>)}
+  return <mesh ref={mesh} geometry={geometry}><meshStandardMaterial vertexColors roughness={.88} /></mesh>;
+}
+
+export function CatchBurst({ game }) {
+  const group = useRef();
+  const points = useMemo(() => Array.from({ length: 6 }, (_, i) => new Vector3(Math.cos(i * Math.PI / 3), 0, Math.sin(i * Math.PI / 3))), []);
+  useFrame(() => {
+    const event = game.feedback;
+    const node = group.current;
+    const elapsed = event ? game.player.time - event.time : 2;
+    node.visible = Boolean(event && elapsed >= 0 && elapsed < .55);
+    if (!node.visible) return;
+    node.position.set(event.x, ground(event.x, event.z) + .4, event.z);
+    node.children.forEach((spark, i) => {
+      const direction = points[i];
+      spark.position.set(direction.x * (elapsed * 1.8), elapsed * (1.25 + i % 3 * .35), direction.z * (elapsed * 1.8));
+      spark.scale.setScalar(1 - elapsed / .55);
+    });
+  });
+  return <group ref={group} visible={false}>
+    {points.map((_, i) => <mesh key={i}><octahedronGeometry args={[.085, 0]} /><meshBasicMaterial color={i % 2 ? "#fff3ba" : "#efbf68"} /></mesh>)}
   </group>;
 }

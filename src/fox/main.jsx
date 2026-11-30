@@ -135,6 +135,8 @@ function App() {
   }
   function exit() {
     game.round = null;
+    game.feedback = null;
+    game.player.lunge = 0;
     setRound(false);
     close();
   }
@@ -212,27 +214,33 @@ function App() {
       <div><a href="/#portfolio">Quick Portfolio</a>{active && <button onClick={() => { clearInput(game.input); setPanel("menu"); }} aria-label="Pause and settings">Menu</button>}</div>
     </header>
     {!active && !error && <section className="fox-welcome" aria-labelledby="fox-title">
-      <p className="fox-kicker">An interactive AE Studio portfolio</p>
+      <p className="fox-kicker">AE Studio · Playable portfolio</p>
       <h1 id="fox-title">Fox Adventure</h1>
-      <p>Follow the woodland trails to discover Asheed Eliyangod’s Unity projects, development tools, and playable challenges.</p>
+      <p>Explore the woodland as a fox. Visit Asheed Eliyangod’s project village, find the AI laboratory, or chase rabbits in the meadow.</p>
       <div className="fox-links"><button className="fox-primary" disabled={!ready} onClick={(event) => { event.currentTarget.blur(); setActive(true); }}>Start Adventure</button><a href="/#portfolio">Quick Portfolio</a></div>
       {!ready && <p className="fox-loading" role="status">Loading the woodland…</p>}
     </section>}
     {error && <section className="fox-welcome" role="alert"><h1>The woodland couldn’t load</h1><p>Open the portfolio directly or try starting the 3D scene again.</p><div className="fox-links"><button className="fox-primary" onClick={retry}>Retry loading</button><a href="/#portfolio">Open Quick Portfolio</a></div></section>}
     {active && !error && <>
       <div className="fox-status"><span>Crystals {view.collected.size}/{crystals.length}</span>{view.collected.size === crystals.length && <strong>All crystals discovered</strong>}</div>
-      {round && <div className="fox-score"><strong>Rabbit Meadow</strong><span role="status">{view.score} caught · {view.remaining}s · best {view.best}</span><button onClick={exit}>Exit challenge</button></div>}
-      {!round && spot && !paused && <button className="fox-interact" onClick={interact}><kbd>E</kbd> {spot.name}</button>}
+      {round && <section className="fox-score" aria-label="Rabbit challenge scoreboard">
+        <header><strong>Rabbit Meadow</strong><time dateTime={"PT" + view.remaining + "S"}>{view.remaining}s</time></header>
+        <div className="fox-clock" aria-hidden="true"><span style={{ width: (view.remaining / 60 * 100) + "%" }} /></div>
+        <div className="fox-score-details"><span key={view.score} className={view.score ? "fox-score-hit" : ""} role="status">{view.score} caught</span><span>Best {view.best}</span></div>
+        <button onClick={exit}>Exit challenge</button>
+      </section>}
+      {!round && spot && !paused && <button className="fox-interact" onClick={interact}><kbd>E</kbd><span>{spot.name}</span></button>}
       {round && !paused && <button className="fox-interact fox-pounce" onClick={interact}><kbd>E</kbd> Pounce</button>}
-      {!paused && <p className="fox-hint">WASD or arrows · Shift sprint · Space jump · Drag to look</p>}
+      {!paused && <p className="fox-hint"><kbd>WASD</kbd> Move <kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump <span>Drag to look</span></p>}
       {!paused && <TouchControls game={game} onInteract={interact} canInteract={round || Boolean(spot)} round={round} />}
     </>}
     {panel === "menu" && <Dialog title="Adventure paused" close={close}>
       <label className="fox-quality">Graphics quality <select value={quality} onChange={(event) => setQuality(event.target.value)}>
         <option value="auto">Auto</option><option value="high">High</option><option value="balanced">Balanced</option><option value="low">Low</option>
       </select></label>
-      {view.metrics && <p className="fox-tags">{view.metrics.fps} FPS · {view.metrics.calls} draw calls · {view.metrics.triangles.toLocaleString()} triangles</p>}
-      <p>Drag to look, scroll to zoom. On touch, move the joystick and drag the scene with your other hand.</p>
+      {view.metrics && <p className="fox-tags">{view.metrics.fps} FPS · {view.metrics.ms} ms/frame · {view.metrics.calls} draw calls · {view.metrics.triangles.toLocaleString()} triangles</p>}
+      <p>Drag to look and scroll to zoom. On touch, use the joystick while dragging the woodland with your other hand.</p>
+      <p className="fox-tags">Home Camp connects the western cabins, northern laboratory and eastern meadow. Follow the trail signs.</p>
       <div className="fox-links"><button className="fox-primary" onClick={close}>Resume</button><button onClick={reset}>Reset position</button><button onClick={home}>Return to welcome</button></div>
       <a className="fox-inline" href="/#portfolio">Quick Portfolio</a>
     </Dialog>}

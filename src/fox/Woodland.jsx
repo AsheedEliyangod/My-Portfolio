@@ -3,9 +3,11 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { BoxGeometry, Color, CanvasTexture, SRGBColorSpace, Matrix4, Object3D, PlaneGeometry, Float32BufferAttribute, CatmullRomCurve3, Vector3, BufferGeometry } from "three";
 import { crystals, ground, grove, landmarks, randomSeed, trails } from "./world.js";
 
-const green = new Color("#719647");
-const dark = new Color("#405d36");
-const gold = new Color("#a4ab58");
+const green = new Color("#708d50");
+const dark = new Color("#375b49");
+const gold = new Color("#b4a764");
+const packedSoil = new Color("#b48b5d");
+const lightSoil = new Color("#d7b27c");
 
 function Terrain() {
   const geometry = useMemo(() => {
@@ -20,7 +22,15 @@ function Terrain() {
       const fringe = Math.max(0, Math.abs(x) - 29, Math.abs(z) - 26);
       const noise = Math.sin(x * .42 + z * .33) * Math.cos(z * .3);
       points.setY(i, ground(x, z) + fringe * (.22 + noise * .13));
-      color.copy(green).lerp(noise > 0 ? gold : dark, Math.abs(noise) * .32);
+      const grain = Math.sin(x * 3.9 + z * 1.7) * Math.sin(z * 4.2 + x);
+      const patch = Math.sin(x * .19 - z * .21) * .41 + noise * .33 + grain * .12;
+      color.copy(green).lerp(patch > 0 ? gold : dark, Math.abs(patch) * .63);
+      let shade = 0;
+      for (const [tx, tz] of grove) {
+        const distance = (x - tx - .9) ** 2 + (z - tz - .6) ** 2;
+        if (distance < 15) shade = Math.max(shade, (1 - distance / 15) * .47);
+      }
+      color.lerp(dark, shade);
       colors.push(color.r, color.g, color.b);
     }
     plane.setAttribute("color", new Float32BufferAttribute(colors, 3));
@@ -37,25 +47,35 @@ function Trail({ points, width }) {
     const curve = new CatmullRomCurve3(points.map(([x, z]) => new Vector3(x, 0, z)));
     const coords = [];
     const indices = [];
+    const colors = [];
+    const pigment = new Color();
+    const lanes = [-1, -.72, 0, .72, 1];
     for (let i = 0; i <= 60; i++) {
       const pos = curve.getPoint(i / 60);
       const dir = curve.getTangent(i / 60);
-      for (const side of [-1, 1]) {
-        const scale = width * side * (1 + Math.sin(i * .45) * .065);
+      for (const side of lanes) {
+        const scale = width * side * (1 + Math.sin(i * .45 + side) * .12 + Math.sin(i * 1.25) * .035);
         const x = pos.x + dir.z * scale;
         const z = pos.z - dir.x * scale;
-        coords.push(x, ground(x, z) + .035, z);
+        coords.push(x, ground(x, z) + .043, z);
+        pigment.copy(packedSoil).lerp(lightSoil, .45 + Math.cos(i * .31 + side * .8) * .23);
+        pigment.lerp(green, Math.abs(side) > .9 ? .85 : Math.abs(side) > .65 ? .2 : 0);
+        colors.push(pigment.r, pigment.g, pigment.b);
       }
-      if (i) { const end = i * 2; indices.push(end - 2, end, end - 1, end - 1, end, end + 1); }
+      if (i) for (let j = 0; j < lanes.length - 1; j++) {
+        const end = i * lanes.length + j, start = end - lanes.length;
+        indices.push(start, start + 1, end, start + 1, end + 1, end);
+      }
     }
     const result = new BufferGeometry();
     result.setAttribute("position", new Float32BufferAttribute(coords, 3));
+    result.setAttribute("color", new Float32BufferAttribute(colors, 3));
     result.setIndex(indices);
     result.computeVertexNormals();
     return result;
   }, [points, width]);
   useEffect(() => () => geometry.dispose(), [geometry]);
-  return <mesh geometry={geometry}><meshStandardMaterial color="#c8ab72" roughness={1} side={2} /></mesh>;
+  return <mesh geometry={geometry}><meshStandardMaterial vertexColors roughness={1} side={2} /></mesh>;
 }
 
 function Batch({ entries, children, origin = [0, 0, 0] }) {
@@ -84,7 +104,7 @@ function Batch({ entries, children, origin = [0, 0, 0] }) {
 function Landscape({ quality }) {
   const batches = useMemo(() => {
     const random = randomSeed(54);
-    const trunk = [], needles = [], rocks = [], flowers = [], grass = [], peaks = [];
+    const trunk = [], needles = [], rocks = [], flowers = [], grass = [], peaks = [], crowns = [], shrubs = [];
     const count = quality === "low" ? 96 : quality === "high" ? 218 : 155;
     for (let i = 0; i < count + grove.length; i++) {
       const edge = i / count * Math.PI * 2;
@@ -95,6 +115,13 @@ function Landscape({ quality }) {
       const h = 3.1 + random() * 4.8;
       const y = ground(x, z) + Math.max(0, Math.abs(x) - 29, Math.abs(z) - 26) * .2;
       trunk.push([x, y + h * .24, z, .26, h * .52, .26, 0, "#65453b"]);
+      if (i % 5 === 0 || (isGrove && i % 3 === 0)) {
+        const shift = random();
+        crowns.push([x, y + h * .66, z, h * .31, h * .31, h * .30, shift, "#4c7148"]);
+        crowns.push([x + h * .15, y + h * .74, z - .27, h * .25, h * .24, h * .24, shift + .8, "#789356"]);
+        crowns.push([x - h * .12, y + h * .66, z + .23, h * .21, h * .24, h * .20, shift + 1.3, "#577e54"]);
+        continue;
+      }
       for (let layer = 0; layer < 3; layer++) {
         const radius = h * (.24 - layer * .041);
         needles.push([x, y + h * (.51 + .19 * layer), z, radius, h * .51, radius, random(), ["#294a3c", "#41684a", "#608055", "#738c50"][Math.floor(random() * 4)]]);
@@ -104,10 +131,12 @@ function Landscape({ quality }) {
       const theta = i * Math.PI * 2 / 29;
       const r = 57 + random() * 10;
       const h = 9 + random() * 17;
-      peaks.push([Math.cos(theta) * r, h / 2 - 2, Math.sin(theta) * r, 9 + random() * 13, h, 12, random(), i % 2 ? "#597973" : "#839187"]);
+      peaks.push([Math.cos(theta) * r, h / 2 - 2, Math.sin(theta) * r, 9 + random() * 13, h, 12, random(), i % 2 ? "#708689" : "#8c9a91"]);
     }
     for (let i = 0; i < (quality === "low" ? 165 : 380); i++) {
-      const x = (random() - .5) * 59, z = (random() - .5) * 53;
+      const center = [[-4, 9], [5, 5], [11, 10], [19, 12], [-17, -4], [4, -12]][i % 6];
+      const x = i % 3 ? (random() - .5) * 59 : center[0] + (random() - .5) * 7;
+      const z = i % 3 ? (random() - .5) * 53 : center[1] + (random() - .5) * 6;
       if (trails.some((path) => path.slice(1).some(([endX, endZ], j) => {
         const [startX, startZ] = path[j];
         const dx = endX - startX, dz = endZ - startZ;
@@ -116,17 +145,20 @@ function Landscape({ quality }) {
       }))) continue;
       const y = ground(x, z), spin = random() * 6;
       const tint = ["#e5ac4e", "#f6e3a5", "#d591ad"][i % 3];
-      if (i % 11 === 0) rocks.push([x, y + .09, z, .27, .19, .21, spin, "#878674"]);
+      if (i % 23 === 0) shrubs.push([x, y + .22, z, .67, .36, .51, spin, "#4e7951"]);
+      if (i % 11 === 0) rocks.push([x, y + .09, z, .27 + random() * .24, .17 + random() * .09, .23, spin, i % 2 ? "#8b8a76" : "#777a6d"]);
       else if (i % 3 === 0) flowers.push([x, y + .21, z, .11, .067, .12, spin, tint]);
       grass.push([x, y + .10, z, .14 + random() * .11, .18 + random() * .25, .15, spin, i % 2 ? "#7d9b52" : "#556e40"]);
     }
-    return { trunk, needles, rocks, flowers, grass, peaks };
+    return { trunk, needles, rocks, flowers, grass, peaks, crowns, shrubs };
   }, [quality]);
 
   return <>
     <Batch entries={batches.peaks}><coneGeometry args={[1, 1, 5]} /></Batch>
     <Batch entries={batches.trunk}><cylinderGeometry args={[.63, 1, 1, 5]} /></Batch>
     <Batch entries={batches.needles}><coneGeometry args={[1, 1, 6]} /></Batch>
+    <Batch entries={batches.crowns}><icosahedronGeometry args={[1, 1]} /></Batch>
+    <Batch entries={batches.shrubs}><icosahedronGeometry args={[1, 0]} /></Batch>
     <Batch entries={batches.rocks}><dodecahedronGeometry args={[1, 0]} /></Batch>
     <Batch entries={batches.flowers}><icosahedronGeometry args={[1, 0]} /></Batch>
     <Batch entries={batches.grass}><coneGeometry args={[1, 1, 3]} /></Batch>
@@ -139,7 +171,7 @@ function Box({ position, size, color, rotation, glow }) {
   </mesh>;
 }
 
-function Cabin({ color, lab }) {
+function Cabin({ color, lab, id }) {
   const geometry = useMemo(() => {
     const parts = [
       [[0, .13, -.52], [3.22, .26, 2.82], "#858170"],
@@ -156,6 +188,20 @@ function Cabin({ color, lab }) {
       [[side * .86, 1.43, .817], [.44, .46, .046], "#ffe099"],
       [[side * .86, 1.43, .86], [.048, .46, .04], "#6e4b36"],
     );
+    const roof = lab ? "#467a79" : id === "mythora-legends" ? "#53694d" : "#72513d";
+    if (lab) {
+      parts.push([[0, 2.80, .79], [.66, .66, .13], "#2c4a4b", Math.PI / 4],
+        [[0, 2.80, .88], [.43, .43, .09], "#9bded0", Math.PI / 4],
+        [[0, 1.55, .87], [.76, .075, .10], "#85b5a7"],
+        [[0, .3, .90], [2.45, .11, .59], "#6d9b93"]);
+    } else {
+      parts.push([[0, 2.08, .88], [2.73, .115, .52], roof],
+        [[0, .21, .87], [2.82, .13, .28], "#594b3c"]);
+      for (const side of [-1, 1]) {
+        parts.push([[1.29 * side, 1.1, 1.07], [.095, 1.82, .095], "#624b36"],
+          [[.86 * side, 1.08, .91], [.68, .16, .21], "#7a5940"]);
+      }
+    }
     const vertices = parts.map(([position, size, tint, angle = 0]) => {
       const box = new BoxGeometry(...size);
       box.rotateZ(angle);
@@ -169,19 +215,19 @@ function Cabin({ color, lab }) {
     const joined = mergeGeometries(vertices);
     vertices.forEach((geometry) => geometry.dispose());
     return joined;
-  }, [color, lab]);
+  }, [color, lab, id]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   return <mesh geometry={geometry}><meshStandardMaterial roughness={.84} vertexColors /></mesh>;
 }
 
-function Sign({ label, z = 0, y = 1.22 }) {
+function Sign({ label, z = 0, y = 1.22, tint = "#846648", marker = false }) {
   const texture = useMemo(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 512; canvas.height = 128;
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#3d2d22";
     ctx.fillRect(0, 0, 512, 128);
-    ctx.strokeStyle = "#b78f59";
+    ctx.strokeStyle = tint;
     ctx.lineWidth = 4;
     ctx.strokeRect(9, 9, 494, 110);
     ctx.fillStyle = "#fff0c8";
@@ -191,37 +237,68 @@ function Sign({ label, z = 0, y = 1.22 }) {
     const result = new CanvasTexture(canvas);
     result.colorSpace = SRGBColorSpace;
     return result;
-  }, [label]);
+  }, [label, tint]);
   useEffect(() => () => texture.dispose(), [texture]);
   return <>
     <Box position={[0, y / 2, z]} size={[.12, y, .13]} color="#694f36" />
+    {marker && <mesh position={[0, y + .41, z]} scale={[.09, .13, .09]}><octahedronGeometry /><meshBasicMaterial color="#ffe6a8" /></mesh>}
     <mesh position={[0, y, z + .075]}>
       <planeGeometry args={[2.1, .53]} /><meshBasicMaterial map={texture} side={2} />
     </mesh>
   </>;
 }
 
+const markers = [
+  [-6.1, -4.2, "Project Village", "#cb9662", -.13],
+  [5.7, -10.8, "AI Laboratory", "#92cbb9", .13],
+  [9.6, 6.6, "Rabbit Meadow", "#cfba7d", .4],
+  [-9, 5.8, "Skills Forest", "#b1c386", -.48],
+];
+
+function Wayfinding() {
+  const rails = useMemo(() => {
+    const pieces = [];
+    for (const [x, z, count, axis] of [[-24.7, -5.3, 4, "x"], [-21.4, -4.25, 4, "x"], [13, 14.4, 5, "x"], [23.9, 8.2, 5, "z"]]) {
+      for (let i = 0; i < count; i++) {
+        const px = x + (axis === "x" ? i * 1.4 : 0);
+        const pz = z + (axis === "z" ? i * 1.4 : 0);
+        const py = ground(px, pz);
+        pieces.push([px, py + .39, pz, .14, .78, .15, .05 * i, "#896950"]);
+        if (i + 1 < count) pieces.push([px + (axis === "x" ? .7 : 0), py + .44, pz + (axis === "z" ? .7 : 0), 1.45, .11, .10, axis === "x" ? 0 : Math.PI / 2, "#a48459"]);
+      }
+    }
+    return pieces;
+  }, []);
+  return <>
+    <Batch entries={rails}><boxGeometry args={[1, 1, 1]} /></Batch>
+    {markers.map(([x, z, label, tint, angle]) => <group key={label} position={[x, ground(x, z), z]} rotation={[0, angle, 0]}>
+      <Sign label={label} tint={tint} y={1.33} />
+    </group>)}
+  </>;
+}
+
 export default function Woodland({ quality, collected, onLandmark }) {
   return <>
-    <color attach="background" args={["#b8c9a4"]} />
-    <fog attach="fog" args={["#b8c9a4", 27, 89]} />
-    <hemisphereLight args={["#fff1d7", "#768b62", 2.05]} />
-    <directionalLight color="#ffdc9a" intensity={2.25} position={[-17, 25, 11]} />
+    <color attach="background" args={["#d2dbbb"]} />
+    <fog attach="fog" args={["#c6d3b8", 23, 85]} />
+    <hemisphereLight args={["#fff0d7", "#617e78", 1.63]} />
+    <directionalLight color="#ffe3ad" intensity={2.32} position={[-21, 15, 7]} />
     <directionalLight color="#c8ddff" intensity={.42} position={[17, 9, -9]} />
     <mesh position={[-21, 24, -75]}><sphereGeometry args={[3.5, 16, 10]} /><meshBasicMaterial color="#fff0bc" fog={false} /></mesh>
     <Terrain />
+    <Wayfinding />
     {trails.map((trail, i) => <Trail key={i} points={trail} width={i === 0 ? 1.28 : .9} />)}
     <Landscape quality={quality} />
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[22, .035, 20]} scale={[4, 1.7, 1]}>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[22, ground(22, 20) + .06, 20]} scale={[3.7, 1.6, 1]}>
       <circleGeometry args={[1, 28]} /><meshStandardMaterial color="#629b98" roughness={.32} metalness={.08} />
     </mesh>
     {landmarks.map(({ id, x, z, kind, name, color }) => <group key={id} position={[x, ground(x, z), z]} onClick={(event) => { event.stopPropagation(); onLandmark(id); }}>
-      {(kind === "cabin" || kind === "lab") && <Cabin color={color} lab={kind === "lab"} />}
+      {(kind === "cabin" || kind === "lab") && <Cabin color={color} lab={kind === "lab"} id={id} />}
       {kind === "stone" && [-1, 1].map((side) => <group key={side} position={[side * .77, 0, -.8]} rotation={[0, side * .21, side * .12]}>
         <Box position={[0, .77, 0]} size={[.62, 1.63, .61]} color="#8a8d76" />
         <Box position={[0, 1.62, 0]} size={[.69, .23, .66]} color="#a5a487" />
       </group>)}
-      <Sign label={name} z={kind === "sign" ? 0 : 1.76} y={kind === "sign" ? 1.52 : 1.05} />
+      <Sign label={name} z={kind === "sign" ? 0 : 1.76} y={kind === "sign" ? 1.52 : 1.05} tint={kind === "lab" ? "#87c8bd" : id === "meadow" ? "#d5ba70" : "#c49f64"} marker />
     </group>)}
     {crystals.map(([x, z], i) => collected.has(i) ? null : <mesh key={i} position={[x, ground(x, z) + .39, z]} scale={[.22, .47, .22]} rotation={[.1, i * .75, .2]}>
       <octahedronGeometry args={[1, 0]} /><meshStandardMaterial color="#9aebc8" emissive="#43ae86" emissiveIntensity={.65} roughness={.24} />

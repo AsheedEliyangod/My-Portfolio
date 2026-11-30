@@ -1,3 +1,4 @@
+import { networkInterfaces } from "node:os";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
@@ -5,6 +6,12 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("../dist/", import.meta.url)));
 const port = Number(process.env.PORT || 4173);
+const host = process.env.PORTFOLIO_PREVIEW_HOST || "127.0.0.1";
+const localAddresses = Object.values(networkInterfaces()).flat();
+const privateAddress = /^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.)/.test(host);
+if (host !== "127.0.0.1" && !(privateAddress && localAddresses.some((adapter) => adapter.address === host && adapter.family === "IPv4"))) {
+  throw new Error("Choose a private IPv4 address assigned to this computer for PORTFOLIO_PREVIEW_HOST.");
+}
 const mime = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -44,6 +51,6 @@ createServer(async (request, response) => {
       500: "Preview unavailable",
     }[status]);
   }
-}).listen(port, "127.0.0.1", () => {
-  console.log(`Portfolio preview running at http://127.0.0.1:${port}`);
+}).listen(port, host, () => {
+  console.log(`Portfolio preview running at http://${host}:${port}`);
 });
