@@ -1,6 +1,6 @@
 import { Suspense, useMemo } from "react";
 import { Canvas } from "@react-three/fiber";
-import { Environment, Preload, Stats } from "@react-three/drei";
+import { Preload } from "@react-three/drei";
 import { AnimatePresence } from "framer-motion";
 import * as THREE from "three";
 import { World } from "./world/World.jsx";
@@ -20,6 +20,7 @@ function Scene() {
 
   return (
     <Canvas
+      fallback={<p className="p-20 text-center">This 3D experience requires WebGL. <a className="underline" href="/">Read the portfolio</a>.</p>}
       shadows={!isPhone}
       dpr={isPhone ? [0.75, 1] : [1, 1.75]}
       camera={{ position: [0, 10, 28], fov: 46, near: 0.1, far: 920 }}
@@ -35,12 +36,11 @@ function Scene() {
       <Suspense fallback={null}>
         <World />
         <CameraRig />
-        {!isPhone ? <Environment preset="night" background={false} /> : null}
         <CinematicEffects />
         {!isPhone ? <Preload all /> : null}
       </Suspense>
       {/* LoadingScreen reads useProgress which only works inside Canvas */}
-      {import.meta.env.DEV && false ? <Stats /> : null}
+
     </Canvas>
   );
 }

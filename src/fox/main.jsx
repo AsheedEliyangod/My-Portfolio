@@ -1,0 +1,249 @@
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { archive, email, featured, profiles, skills } from "../data/showcase.js";
+import { clearInput, createGame, keymap, nearestLandmark, pounce, resetPlayer, startRound } from "./game.js";
+import { crystals, landmarks } from "./world.js";
+import "./fox.css";
+
+const Scene = lazy(() => import("./Scene.jsx"));
+
+class SceneBoundary extends Component {
+  constructor(props) { super(props); this.state = { failed: false }; }
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { this.props.onFailure(); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
+
+function Dialog({ title, close, children }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  return <dialog ref={ref} className="fox-dialog" aria-labelledby="dialog-title" onCancel={(event) => { event.preventDefault(); close(); }}>
+    <header><h2 id="dialog-title">{title}</h2><button autoFocus onClick={close} aria-label="Close panel">×</button></header>
+    {children}
+  </dialog>;
+}
+
+const archiveMap = { glitch: "GLITCH", jam: "Global Game Jam · Kochi", slot: "Unity Slot Game Assignment" };
+
+function ProjectContent({ project }) {
+  return <>
+    <p className="fox-kicker">{project.type}</p>
+    {project.status && <p>{project.status}</p>}
+    <p>{project.summary}</p>
+    {project.image && <img className="fox-project-photo" src={project.image.file} width={project.image.width} height={project.image.height} alt={project.image.alt} loading="lazy" />}
+    {project.role && <p>{project.role}</p>}
+    {project.stack && <p className="fox-tags">{project.stack.join(" · ")}</p>}
+    <div className="fox-links">
+      {project.slug && <a className="fox-primary" href={"/projects/" + project.slug + "/"}>Read case study</a>}
+      {project.links?.map(([label, href]) => <a key={href} href={href}>{label}</a>)}
+    </div>
+  </>;
+}
+
+function LandmarkContent({ id, onStart, best, collected }) {
+  if (id === "camp") return <>
+    <p>I’m Asheed Eliyangod, an independent Unity game developer and the founder of AE Studio.</p>
+    <p>Follow the paths to Project Village northwest, Skills Forest west, the AI Laboratory north, or Rabbit Meadow east. Approach a sign and interact to open its panel.</p>
+    <div className="fox-links"><a href="/#portfolio">Open Quick Portfolio</a></div>
+  </>;
+  if (id === "skills") return <dl>{skills.map(([name, description]) => <div key={name}><dt>{name}</dt><dd>{description}</dd></div>)}</dl>;
+  if (id === "cabin") return <>
+    <p>Founder &amp; Independent Game Developer at AE Studio since July 2026. I began independent game development in 2025 and participated in Global Game Jam in Kochi.</p>
+    <p><a href={"mailto:" + email}>{email}</a></p>
+    <div className="fox-links"><a className="fox-primary" href="/resume.pdf" download>Download Resume</a>{profiles.map(([name, href]) => <a key={href} href={href}>{name}</a>)}</div>
+  </>;
+  if (id === "meadow") return <>
+    <p>Catch as many rabbits as you can in 60 seconds. Move within pounce range and press E or tap Pounce. Rabbits return to the meadow after each catch.</p>
+    <p>Personal best <strong>{best}</strong></p>
+    <button className="fox-primary" onClick={onStart}>Start 60-second challenge</button>
+  </>;
+  if (id === "ruins") return <>
+    <p>Look for green crystals along the trails and around the old stone ruins. Walk over a crystal to collect it.</p>
+    <p><strong>{collected.size} / {crystals.length}</strong> discovered</p>
+  </>;
+  const project = featured.find(({ slug }) => slug === (id === "lab" ? "ae-studio-dev-ai" : id)) ||
+    archive.find(({ name }) => name === archiveMap[id]);
+  return project && <ProjectContent project={project} />;
+}
+
+function TouchControls({ game, onInteract, canInteract, round }) {
+  const pointer = useRef(null);
+  const stick = useRef(null);
+  function move(event) {
+    if (pointer.current !== event.pointerId) return;
+    const area = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX - area.left - area.width / 2;
+    const y = event.clientY - area.top - area.height / 2;
+    const scale = Math.max(area.width * .36, Math.hypot(x, y));
+    game.input.x = x / scale;
+    game.input.y = y / scale;
+    stick.current.style.transform = "translate(" + game.input.x * 31 + "px," + game.input.y * 31 + "px)";
+  }
+  function release(event) {
+    if (pointer.current !== event.pointerId) return;
+    pointer.current = null;
+    game.input.x = game.input.y = 0;
+    stick.current.style.transform = "";
+  }
+  return <div className="fox-touch">
+    <div className="fox-stick" aria-hidden="true"
+      onPointerDown={(event) => { if (pointer.current !== null) return; pointer.current = event.pointerId; event.currentTarget.setPointerCapture(event.pointerId); move(event); }}
+      onPointerMove={move} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}>
+      <span ref={stick} />
+    </div>
+    <div className="fox-touch-actions">
+      {canInteract && <button onClick={onInteract}>{round ? "Pounce" : "Interact"}</button>}
+      <button onClick={() => { game.input.jump = true; }}>Jump</button>
+      <button onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); game.input.sprint = true; }}
+        onPointerUp={() => { game.input.sprint = false; }} onLostPointerCapture={() => { game.input.sprint = false; }}
+        onPointerCancel={() => { game.input.sprint = false; }}>Sprint</button>
+    </div>
+  </div>;
+}
+
+function App() {
+  const [game] = useState(createGame);
+  const [active, setActive] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [hidden, setHidden] = useState(document.hidden);
+  const [quality, setQuality] = useState("auto");
+  const [panel, setPanel] = useState(null);
+  const [round, setRound] = useState(false);
+  const [view, setView] = useState({ spot: null, remaining: 0, score: 0, best: game.best, collected: new Set() });
+  const pointer = useRef(null);
+  const paused = panel !== null || (round && view.finished);
+  const playable = active && ready && !paused && !error;
+  const fail = useCallback(() => { setError(true); clearInput(game.input); }, [game]);
+  const onReady = useCallback(() => setReady(true), []);
+  const open = useCallback((id) => {
+    if (!playable || round || nearestLandmark(game.player) !== id) return;
+    clearInput(game.input);
+    setPanel(id);
+  }, [game, playable, round]);
+  function close() { clearInput(game.input); setPanel(null); }
+  function start() {
+    startRound(game);
+    setView((previous) => ({ ...previous, score: 0, remaining: 60, finished: false }));
+    setRound(true);
+    close();
+  }
+  function exit() {
+    game.round = null;
+    setRound(false);
+    close();
+  }
+  function interact() {
+    if (round) {
+      if (pounce(game)) setView((previous) => ({ ...previous, score: game.round.score }));
+      return;
+    }
+    if (view.spot) open(view.spot);
+  }
+  function reset() { resetPlayer(game); close(); }
+  function retry() { setError(false); setReady(false); setAttempt((value) => value + 1); }
+  function home() { exit(); resetPlayer(game); setActive(false); }
+
+  useEffect(() => {
+    function down(event) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.code === "Escape" && active && !paused) {
+        event.preventDefault();
+        clearInput(game.input);
+        setPanel("menu");
+        return;
+      }
+      if (!playable || !keymap[event.code] || (event.code === "Space" && event.target instanceof HTMLElement && event.target.closest("button, a, input, select"))) return;
+      event.preventDefault();
+      game.input.keys.add(event.code);
+      if (!event.repeat && event.code === "Space") game.input.jump = true;
+      if (!event.repeat && event.code === "KeyE") game.input.interact = true;
+    }
+    function up(event) { game.input.keys.delete(event.code); }
+    function clear() { clearInput(game.input); pointer.current = null; }
+    function visibility() { setHidden(document.hidden); clear(); }
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", clear);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", clear);
+      document.removeEventListener("visibilitychange", visibility);
+      clear();
+    };
+  }, [active, game, paused, playable]);
+
+  function dragStart(event) {
+    if (!playable || pointer.current || event.button !== 0) return;
+    pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  }
+  function drag(event) {
+    const held = pointer.current;
+    if (!playable || held?.id !== event.pointerId) return;
+    const dx = event.clientX - held.x, dy = event.clientY - held.y;
+    if (!dx && !dy) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    game.view.yaw -= dx * .0075;
+    game.view.pitch = Math.max(.13, Math.min(.86, game.view.pitch + dy * .006));
+    held.x = event.clientX; held.y = event.clientY;
+  }
+  function dragEnd(event) { if (pointer.current?.id === event.pointerId) pointer.current = null; }
+  const spot = landmarks.find(({ id }) => id === view.spot);
+
+  return <main className="fox-app">
+    <div className="fox-stage" onPointerDown={dragStart} onPointerMove={drag} onPointerUp={dragEnd} onPointerLeave={dragEnd}
+      onPointerCancel={dragEnd} onLostPointerCapture={dragEnd} onWheel={(event) => {
+        if (playable) game.view.distance = Math.max(4.2, Math.min(10, game.view.distance + Math.sign(event.deltaY) * .45));
+      }}>
+      {!error && <SceneBoundary key={attempt} onFailure={fail}><Suspense fallback={null}>
+        <Scene game={game} quality={quality} active={active} hidden={hidden} paused={paused} collected={view.collected}
+          onUpdate={setView} onReady={onReady} onFailure={fail} onInteract={open} />
+      </Suspense></SceneBoundary>}
+    </div>
+    <header className="fox-top">
+      <a className="fox-brand" href="/"><span>AE</span> AE Studio</a>
+      <div><a href="/#portfolio">Quick Portfolio</a>{active && <button onClick={() => { clearInput(game.input); setPanel("menu"); }} aria-label="Pause and settings">Menu</button>}</div>
+    </header>
+    {!active && !error && <section className="fox-welcome" aria-labelledby="fox-title">
+      <p className="fox-kicker">An interactive AE Studio portfolio</p>
+      <h1 id="fox-title">Fox Adventure</h1>
+      <p>Follow the woodland trails to discover Asheed Eliyangod’s Unity projects, development tools, and playable challenges.</p>
+      <div className="fox-links"><button className="fox-primary" disabled={!ready} onClick={(event) => { event.currentTarget.blur(); setActive(true); }}>Start Adventure</button><a href="/#portfolio">Quick Portfolio</a></div>
+      {!ready && <p className="fox-loading" role="status">Loading the woodland…</p>}
+    </section>}
+    {error && <section className="fox-welcome" role="alert"><h1>The woodland couldn’t load</h1><p>Open the portfolio directly or try starting the 3D scene again.</p><div className="fox-links"><button className="fox-primary" onClick={retry}>Retry loading</button><a href="/#portfolio">Open Quick Portfolio</a></div></section>}
+    {active && !error && <>
+      <div className="fox-status"><span>Crystals {view.collected.size}/{crystals.length}</span>{view.collected.size === crystals.length && <strong>All crystals discovered</strong>}</div>
+      {round && <div className="fox-score"><strong>Rabbit Meadow</strong><span role="status">{view.score} caught · {view.remaining}s · best {view.best}</span><button onClick={exit}>Exit challenge</button></div>}
+      {!round && spot && !paused && <button className="fox-interact" onClick={interact}><kbd>E</kbd> {spot.name}</button>}
+      {round && !paused && <button className="fox-interact fox-pounce" onClick={interact}><kbd>E</kbd> Pounce</button>}
+      {!paused && <p className="fox-hint">WASD or arrows · Shift sprint · Space jump · Drag to look</p>}
+      {!paused && <TouchControls game={game} onInteract={interact} canInteract={round || Boolean(spot)} round={round} />}
+    </>}
+    {panel === "menu" && <Dialog title="Adventure paused" close={close}>
+      <label className="fox-quality">Graphics quality <select value={quality} onChange={(event) => setQuality(event.target.value)}>
+        <option value="auto">Auto</option><option value="high">High</option><option value="balanced">Balanced</option><option value="low">Low</option>
+      </select></label>
+      {view.metrics && <p className="fox-tags">{view.metrics.fps} FPS · {view.metrics.calls} draw calls · {view.metrics.triangles.toLocaleString()} triangles</p>}
+      <p>Drag to look, scroll to zoom. On touch, move the joystick and drag the scene with your other hand.</p>
+      <div className="fox-links"><button className="fox-primary" onClick={close}>Resume</button><button onClick={reset}>Reset position</button><button onClick={home}>Return to welcome</button></div>
+      <a className="fox-inline" href="/#portfolio">Quick Portfolio</a>
+    </Dialog>}
+    {panel && panel !== "menu" && <Dialog title={landmarks.find(({ id }) => id === panel)?.name ?? "Woodland landmark"} close={close}>
+      <LandmarkContent id={panel} onStart={start} best={view.best} collected={view.collected} />
+    </Dialog>}
+    {round && view.finished && !panel && <Dialog title="Challenge complete" close={exit}>
+      <p>You caught {view.score} {view.score === 1 ? "rabbit" : "rabbits"}. Personal best <strong>{view.best}</strong>.</p>
+      <div className="fox-links"><button className="fox-primary" onClick={start}>Play again</button><button onClick={exit}>Exit challenge</button></div>
+    </Dialog>}
+  </main>;
+}
+
+createRoot(document.getElementById("root")).render(<App />);

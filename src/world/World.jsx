@@ -1,4 +1,4 @@
-import { Cloud, Sparkles, Stars } from "@react-three/drei";
+import { Sparkles, Stars } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { Ocean } from "./Ocean.jsx";
 import { Island } from "./Island.jsx";
@@ -61,12 +61,6 @@ export function World() {
     <>
       <fog attach="fog" args={["#061018", 46, 215]} />
       <Stars radius={220} depth={70} count={isPhone ? 800 : 1800} factor={4} saturation={0.2} fade speed={0.25} />
-      {!isPhone ? (
-        <group position={[-34, 26, -40]}>
-          <Cloud opacity={0.16} speed={0.12} width={42} depth={8} segments={18} color="#526070" />
-          <Cloud opacity={0.1} speed={0.08} width={34} depth={7} segments={14} color="#7a8796" position={[34, 3, 18]} />
-        </group>
-      ) : null}
       <ambientLight intensity={isPhone ? 0.42 : 0.36} color="#9bbdff" />
       <directionalLight
         position={[-18, 26, -16]}

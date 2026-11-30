@@ -1,11 +1,48 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { pages, render, sitemap } from "./scripts/showcase.mjs";
+
+const home = fileURLToPath(new URL("./index.html", import.meta.url));
+const publicAssets = ["showcase.css", "robots.txt", "resume.pdf", "resume.txt", "media/ae-icon.png", "media/curveshot.jpg", "media/social-card.png", "media/fox-adventure.jpg"];
+const explore = fileURLToPath(new URL("./explore/index.html", import.meta.url));
+
+function staticShowcase() {
+  return {
+    name: "static-showcase",
+    transformIndexHtml: {
+      order: "post",
+      handler(html) {
+        return html.includes("<body></body>") ? render(html) : html;
+      },
+    },
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const pathname = new URL(request.url, "http://localhost").pathname;
+        const route = pathname.endsWith("/") ? pathname : pathname + "/";
+        if ((request.method !== "GET" && request.method !== "HEAD") || !route.startsWith("/projects/") || !pages.has(route)) return next();
+        response.setHeader("Content-Type", "text/html; charset=utf-8");
+        response.end(render(readFileSync(home, "utf8"), pages.get(route)));
+      });
+    },
+    generateBundle() {
+      const template = readFileSync(home, "utf8");
+      for (const [route, project] of pages) {
+        if (project) this.emitFile({ type: "asset", fileName: route.slice(1) + "index.html", source: render(template, project) });
+      }
+      this.emitFile({ type: "asset", fileName: "sitemap.xml", source: sitemap });
+      for (const file of publicAssets) {
+        const source = readFileSync(new URL("./public/" + file, import.meta.url));
+        this.emitFile({ type: "asset", fileName: file, source });
+      }
+    },
+  };
+}
 
 export default defineConfig({
-  base: "./",
-  plugins: [react()],
-  server: {
-    host: "127.0.0.1",
-    port: 5173
-  }
+  plugins: [react(), staticShowcase()],
+  appType: "mpa",
+  build: { copyPublicDir: false, rollupOptions: { input: { home, explore } } },
+  server: { host: "127.0.0.1", port: 5173 },
 });

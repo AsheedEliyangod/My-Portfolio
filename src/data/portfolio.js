@@ -1,140 +1,16 @@
+import { email, featured, profiles, skills } from "./showcase.js";
+
 export const portfolio = {
   name: "Asheed Eliyangod",
-  title: "Game Developer | UI/UX Designer | 3D & Interactive Experience Creator",
-  tagline: "Building immersive digital experiences, interactive worlds, and modern game interfaces.",
-
-  about: {
-    title: "About",
-    kicker: "Playable portfolio world",
-    body: "I am a passionate game developer and UI/UX designer focused on creating immersive interactive experiences, modern interfaces, and visually engaging digital products. I enjoy working with Unity, web technologies, 3D workflows, and creative development tools to build projects that combine performance, creativity, and user experience.\n\nI continuously explore new technologies including AI-assisted workflows, game systems, cinematic web experiences, and responsive UI design. My goal is to create projects that feel both visually impressive and highly interactive.",
-    stats: [
-      { label: "Years Exploring", value: 3 },
-      { label: "Projects Built",  value: 10 },
-      { label: "Tools Mastered", value: 15 },
-    ],
-    goals: [
-      "Cinematic web experiences",
-      "Game-feel interaction",
-      "AI-assisted dev workflows",
-      "3D & interactive design",
-    ],
-    timeline: [
-      {
-        year: "2024–Present",
-        role: "Freelance Game Developer & UI/UX Designer",
-        desc: "Building interactive web experiences, game prototypes, and modern UI systems.",
-      },
-      {
-        year: "2023",
-        role: "UI/UX Mastery Workshop",
-        desc: "Completed intensive UI/UX training at Webeaz Technologies Pvt. Ltd.",
-      },
-      {
-        year: "2022–2023",
-        role: "Self-directed Learning",
-        desc: "Deep dived into Unity, C#, Three.js, Blender, and game design fundamentals.",
-      },
-    ],
-  },
-
-  skills: {
-    technical: [
-      { name: "Unity Engine",             level: 85 },
-      { name: "C#",                        level: 80 },
-      { name: "UI/UX Design",              level: 90 },
-      { name: "Game Design",               level: 82 },
-      { name: "HTML",                      level: 92 },
-      { name: "CSS",                       level: 90 },
-      { name: "JavaScript",               level: 85 },
-      { name: "Responsive Web Design",    level: 88 },
-      { name: "3D Modeling Workflow",     level: 70 },
-      { name: "Blender Basics",           level: 65 },
-      { name: "GitHub",                   level: 80 },
-      { name: "Interactive Web",          level: 88 },
-      { name: "AI Tools for Development", level: 78 },
-      { name: "Game Optimization",        level: 74 },
-      { name: "Unreal Engine Basics",     level: 55 },
-    ],
-    tools: [
-      { name: "Unity",            icon: "🎮" },
-      { name: "Blender",          icon: "🟠" },
-      { name: "VS Code",          icon: "💙" },
-      { name: "Figma",            icon: "🎨" },
-      { name: "GitHub",           icon: "🐙" },
-      { name: "Mixamo",           icon: "🤖" },
-      { name: "Canva",            icon: "✏️" },
-      { name: "Adobe Photoshop",  icon: "🖼️" },
-      { name: "Vercel",           icon: "▲" },
-    ],
-  },
-
-  projects: [
-    {
-      id: "glitch",
-      title: "GLITCH",
-      role: "Three.js · WebGL · JavaScript",
-      color: "#65d6ff",
-      text: "A game project focused on atmosphere, interaction, and polished player feedback. The showcase highlights gameplay scripting, scene flow, and Unity-based iteration.",
-      tags: ["Unity", "C#", "Gameplay", "Level Flow"],
-      github: "https://github.com/AsheedEliyangod",
-      demo: "#",
-    },
-    {
-      id: "isometric-temple",
-      title: "Isometric Temple Prototype",
-      role: "HTML5 · JavaScript · Game Systems",
-      color: "#ffce6a",
-      text: "An isometric environment prototype exploring temple composition, readable camera angles, player navigation, and compact world building.",
-      tags: ["Unity", "C#", "Prototype", "Environment"],
-      github: "https://github.com/AsheedEliyangod",
-      demo: "https://asheedeliyangod.itch.io",
-    },
-    {
-      id: "game-jam",
-      title: "Global Game Jam Projects",
-      role: "UI/UX · Responsive Design · Frontend",
-      color: "#b4a7ff",
-      text: "Small jam games built under tight time limits, focusing on fast design decisions, readable mechanics, and playable prototypes.",
-      tags: ["Game Jam", "Unity", "C#", "Prototyping"],
-      github: "https://github.com/AsheedEliyangod",
-      demo: "https://asheedeliyangod.itch.io",
-    },
-    {
-      id: "interactive-portfolio",
-      title: "Playable 3D Portfolio",
-      role: "Blender · Mixamo · 3D Workflow",
-      color: "#7dffbe",
-      text: "A cinematic browser-based portfolio world with sailing, third-person walking, mobile controls, interaction panels, and optimized phone rendering.",
-      tags: ["Three.js", "React", "R3F", "Mobile"],
-      github: "https://github.com/AsheedEliyangod",
-      demo: "#",
-    },
-  ],
-
-  resume: {
-    title: "Resume",
-    body: "Download a concise resume covering game development, UI/UX design, interactive web, 3D workflows, and creative development.",
-    url: "/resume.pdf",
-    certifications: [
-      {
-        title: "UI/UX Mastery Workshop",
-        issuer: "Webeaz Technologies Pvt. Ltd.",
-        year: "2023",
-      },
-    ],
-    activities: [
-      "Participated in Global Game Jam events",
-      "Organized gaming & esports events",
-      "Built interactive web and game experiences",
-      "Exploring AI-assisted game development workflows",
-      "Active open-source contributor on GitHub",
-    ],
-  },
-
+  skills: { technical: skills.map(([name]) => ({ name })) },
+  projects: featured.map(({ slug, name, stack }, index) => ({
+    id: slug,
+    title: name,
+    tags: stack,
+    color: ["#f0b591", "#c4a5ff", "#8abda8", "#8abda8"][index],
+  })),
   contact: [
-    { label: "GitHub",    icon: "github",   href: "https://github.com/AsheedEliyangod" },
-    { label: "itch.io",   icon: "itch",     href: "https://asheedeliyangod.itch.io" },
-    { label: "LinkedIn",  icon: "linkedin",  href: "https://www.linkedin.com/in/asheed-eliyangod-79802b350/" },
-    { label: "Email",     icon: "email",    href: "mailto:asheedeliyangod@gmail.com" },
+    ...profiles.map(([label, href], index) => ({ label, href, icon: ["github", "linkedin", "itch"][index] })),
+    { label: "Email", href: "mailto:" + email, icon: "email" },
   ],
 };
