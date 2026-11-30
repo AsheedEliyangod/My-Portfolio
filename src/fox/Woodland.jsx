@@ -1,3 +1,6 @@
+import { useLoader } from "@react-three/fiber";
+import { TextureLoader, BackSide, RepeatWrapping } from "three";
+import { tree, undergrowth, observatory, gate } from "./scenery.js";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { BoxGeometry, Color, CanvasTexture, SRGBColorSpace, Matrix4, Object3D, PlaneGeometry, Float32BufferAttribute, CatmullRomCurve3, Vector3, BufferGeometry } from "three";
@@ -10,6 +13,8 @@ const packedSoil = new Color("#b48b5d");
 const lightSoil = new Color("#d7b27c");
 
 function Terrain() {
+  const brush = useLoader(TextureLoader, "/woodland/brush.jpg");
+  brush.wrapS = brush.wrapT = RepeatWrapping; brush.repeat.set(32,32); brush.colorSpace = SRGBColorSpace;
   const geometry = useMemo(() => {
     const plane = new PlaneGeometry(95, 95, 86, 86);
     plane.rotateX(-Math.PI / 2);
@@ -39,10 +44,11 @@ function Terrain() {
   }, []);
   useEffect(() => () => geometry.dispose(), [geometry]);
 
-  return <mesh geometry={geometry}><meshStandardMaterial vertexColors roughness={1} /></mesh>;
+  return <mesh receiveShadow geometry={geometry}><meshStandardMaterial map={brush} vertexColors roughness={1} /></mesh>;
 }
 
 function Trail({ points, width }) {
+  const brush = useLoader(TextureLoader, "/woodland/brush.jpg");
   const geometry = useMemo(() => {
     const curve = new CatmullRomCurve3(points.map(([x, z]) => new Vector3(x, 0, z)));
     const coords = [];
@@ -60,7 +66,7 @@ function Trail({ points, width }) {
         coords.push(x, ground(x, z) + .043, z);
         pigment.copy(packedSoil).lerp(lightSoil, .45 + Math.cos(i * .31 + side * .8) * .23);
         pigment.lerp(green, Math.abs(side) > .9 ? .85 : Math.abs(side) > .65 ? .2 : 0);
-        colors.push(pigment.r, pigment.g, pigment.b);
+        colors.push(pigment.r, pigment.g, pigment.b, Math.abs(side) === 1 ? 0 : 1);
       }
       if (i) for (let j = 0; j < lanes.length - 1; j++) {
         const end = i * lanes.length + j, start = end - lanes.length;
@@ -69,16 +75,19 @@ function Trail({ points, width }) {
     }
     const result = new BufferGeometry();
     result.setAttribute("position", new Float32BufferAttribute(coords, 3));
-    result.setAttribute("color", new Float32BufferAttribute(colors, 3));
+    result.setAttribute("color", new Float32BufferAttribute(colors, 4));
+    const uv = [];
+    for (let j=0; j<coords.length; j+=3) uv.push(coords[j]/95, coords[j+2]/95);
+    result.setAttribute("uv", new Float32BufferAttribute(uv,2));
     result.setIndex(indices);
     result.computeVertexNormals();
     return result;
   }, [points, width]);
   useEffect(() => () => geometry.dispose(), [geometry]);
-  return <mesh geometry={geometry}><meshStandardMaterial vertexColors roughness={1} side={2} /></mesh>;
+  return <mesh receiveShadow geometry={geometry}><meshStandardMaterial map={brush} vertexColors roughness={1} side={2} transparent depthWrite={false} /></mesh>;
 }
 
-function Batch({ entries, children, origin = [0, 0, 0] }) {
+function Batch({ entries, children, painted = false, casts = false, origin = [0, 0, 0] }) {
   const mesh = useRef();
   useLayoutEffect(() => {
     const object = new Object3D();
@@ -96,15 +105,15 @@ function Batch({ entries, children, origin = [0, 0, 0] }) {
     mesh.current.instanceColor.needsUpdate = true;
     mesh.current.computeBoundingSphere();
   }, [entries]);
-  return <instancedMesh ref={mesh} args={[undefined, undefined, entries.length]} position={origin}>
-    {children}<meshStandardMaterial roughness={.92} flatShading />
+  return <instancedMesh castShadow={casts} receiveShadow ref={mesh} args={[undefined, undefined, entries.length]} position={origin}>
+    {children}<meshLambertMaterial vertexColors={painted} flatShading />
   </instancedMesh>;
 }
 
 function Landscape({ quality }) {
   const batches = useMemo(() => {
     const random = randomSeed(54);
-    const trunk = [], needles = [], rocks = [], flowers = [], grass = [], peaks = [], crowns = [], shrubs = [];
+    const trees = [[],[],[]], rocks = [], flowers = [], grass = [], fungi = [], shrubs = [];
     const count = quality === "low" ? 96 : quality === "high" ? 218 : 155;
     for (let i = 0; i < count + grove.length; i++) {
       const edge = i / count * Math.PI * 2;
@@ -114,26 +123,12 @@ function Landscape({ quality }) {
       if (!rim && !isGrove && (Math.abs(x) < 24 && z > -23 && z < 19)) continue;
       const h = 3.1 + random() * 4.8;
       const y = ground(x, z) + Math.max(0, Math.abs(x) - 29, Math.abs(z) - 26) * .2;
-      trunk.push([x, y + h * .24, z, .26, h * .52, .26, 0, "#65453b"]);
-      if (i % 5 === 0 || (isGrove && i % 3 === 0)) {
-        const shift = random();
-        crowns.push([x, y + h * .66, z, h * .31, h * .31, h * .30, shift, "#4c7148"]);
-        crowns.push([x + h * .15, y + h * .74, z - .27, h * .25, h * .24, h * .24, shift + .8, "#789356"]);
-        crowns.push([x - h * .12, y + h * .66, z + .23, h * .21, h * .24, h * .20, shift + 1.3, "#577e54"]);
-        continue;
-      }
-      for (let layer = 0; layer < 3; layer++) {
-        const radius = h * (.24 - layer * .041);
-        needles.push([x, y + h * (.51 + .19 * layer), z, radius, h * .51, radius, random(), ["#294a3c", "#41684a", "#608055", "#738c50"][Math.floor(random() * 4)]]);
-      }
+      const type = isGrove ? (i % 5 < 2 ? 0 : i % 2 + 1) : i % 5 < 3 ? 0 : i % 2 + 1;
+      const scale = h * (isGrove ? 1.15 : 1.25);
+      trees[type].push([x, y, z, scale, scale, scale, random()*6.28, i % 4 ? "#ffffff" : "#ece5bc"]);
+      if (isGrove) fungi.push([x+.55,y+.012,z+.18,1,1,1,random()*6,"#fff8ef"]);
     }
-    for (let i = 0; i < 29; i++) {
-      const theta = i * Math.PI * 2 / 29;
-      const r = 57 + random() * 10;
-      const h = 9 + random() * 17;
-      peaks.push([Math.cos(theta) * r, h / 2 - 2, Math.sin(theta) * r, 9 + random() * 13, h, 12, random(), i % 2 ? "#708689" : "#8c9a91"]);
-    }
-    for (let i = 0; i < (quality === "low" ? 165 : 380); i++) {
+    for (let i = 0; i < (quality === "low" ? 420 : quality === "high" ? 1450 : 950); i++) {
       const center = [[-4, 9], [5, 5], [11, 10], [19, 12], [-17, -4], [4, -12]][i % 6];
       const x = i % 3 ? (random() - .5) * 59 : center[0] + (random() - .5) * 7;
       const z = i % 3 ? (random() - .5) * 53 : center[1] + (random() - .5) * 6;
@@ -144,25 +139,49 @@ function Landscape({ quality }) {
         return Math.hypot(x - startX - dx * t, z - startZ - dz * t) < 1.5;
       }))) continue;
       const y = ground(x, z), spin = random() * 6;
-      const tint = ["#e5ac4e", "#f6e3a5", "#d591ad"][i % 3];
+
       if (i % 23 === 0) shrubs.push([x, y + .22, z, .67, .36, .51, spin, "#4e7951"]);
       if (i % 11 === 0) rocks.push([x, y + .09, z, .27 + random() * .24, .17 + random() * .09, .23, spin, i % 2 ? "#8b8a76" : "#777a6d"]);
-      else if (i % 3 === 0) flowers.push([x, y + .21, z, .11, .067, .12, spin, tint]);
-      grass.push([x, y + .10, z, .14 + random() * .11, .18 + random() * .25, .15, spin, i % 2 ? "#7d9b52" : "#556e40"]);
+      else if (i % 3 === 0) flowers.push([x,y,z,.8, .72 + random()*.52, .8,spin,"#fff9eb"]);
+      grass.push([x,y,z,1.1,.85+random()*.4,1.1,spin,i%2 ? "#efedcf" : "#fffef9"]);
     }
-    return { trunk, needles, rocks, flowers, grass, peaks, crowns, shrubs };
+    return { trees, rocks, flowers, grass, fungi, shrubs };
   }, [quality]);
 
   return <>
-    <Batch entries={batches.peaks}><coneGeometry args={[1, 1, 5]} /></Batch>
-    <Batch entries={batches.trunk}><cylinderGeometry args={[.63, 1, 1, 5]} /></Batch>
-    <Batch entries={batches.needles}><coneGeometry args={[1, 1, 6]} /></Batch>
-    <Batch entries={batches.crowns}><icosahedronGeometry args={[1, 1]} /></Batch>
+    {batches.trees.map((entries, i) => <PaintedBatch key={i} entries={entries} kind={i} casts />)}
     <Batch entries={batches.shrubs}><icosahedronGeometry args={[1, 0]} /></Batch>
     <Batch entries={batches.rocks}><dodecahedronGeometry args={[1, 0]} /></Batch>
-    <Batch entries={batches.flowers}><icosahedronGeometry args={[1, 0]} /></Batch>
-    <Batch entries={batches.grass}><coneGeometry args={[1, 1, 3]} /></Batch>
+    <PaintedBatch entries={batches.flowers} kind="flowers" />
+    <PaintedBatch entries={batches.grass} kind="grass" />
+    <PaintedBatch entries={batches.fungi} kind="mushroom" />
   </>;
+}
+
+function PaintedBatch({ entries, kind, casts }) {
+  const geometry = useMemo(() => typeof kind === "number" ? tree(kind) : undergrowth(kind), [kind]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return <Batch entries={entries} casts={casts} painted><primitive object={geometry} attach="geometry" /></Batch>;
+}
+
+function AncientGate() {
+  const geometry = useMemo(gate, []);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return <mesh castShadow receiveShadow geometry={geometry}><meshLambertMaterial vertexColors /></mesh>;
+}
+
+function Observatory() {
+  const geometry = useMemo(observatory, []);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return <mesh geometry={geometry} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={.69} /></mesh>;
+}
+
+function PaintedSky() {
+  const map = useLoader(TextureLoader, "/woodland/sky.jpg");
+  map.colorSpace = SRGBColorSpace;
+  return <mesh position={[0,27,0]} renderOrder={-20}>
+    <cylinderGeometry args={[72,72,70,80,1,true]} /><meshBasicMaterial map={map} side={BackSide} fog={false} toneMapped={false} depthWrite={false} />
+  </mesh>;
 }
 
 function Box({ position, size, color, rotation, glow }) {
@@ -171,7 +190,7 @@ function Box({ position, size, color, rotation, glow }) {
   </mesh>;
 }
 
-function Cabin({ color, lab, id }) {
+function Cabin({ color, id }) {
   const geometry = useMemo(() => {
     const parts = [
       [[0, .13, -.52], [3.22, .26, 2.82], "#858170"],
@@ -182,25 +201,58 @@ function Cabin({ color, lab, id }) {
       [[.91, 2.76, -1.06], [.38, .96, .37], "#89786d"],
     ];
     for (const side of [-1, 1]) parts.push(
-      [[side * .83, 2.62, -.56], [1.98, .19, 3.09], lab ? "#386569" : "#644839", side * -.52],
+      [[side * .83, 2.62, -.56], [1.98, .19, 3.09], "#523d36", side * -.52],
       [[side * 1.35, 1.12, .735], [.1, 2.2, .11], "#644737"],
       [[side * .86, 1.43, .748], [.60, .63, .12], "#5e4537"],
       [[side * .86, 1.43, .817], [.44, .46, .046], "#ffe099"],
       [[side * .86, 1.43, .86], [.048, .46, .04], "#6e4b36"],
     );
-    const roof = lab ? "#467a79" : id === "mythora-legends" ? "#53694d" : "#72513d";
-    if (lab) {
-      parts.push([[0, 2.80, .79], [.66, .66, .13], "#2c4a4b", Math.PI / 4],
-        [[0, 2.80, .88], [.43, .43, .09], "#9bded0", Math.PI / 4],
-        [[0, 1.55, .87], [.76, .075, .10], "#85b5a7"],
-        [[0, .3, .90], [2.45, .11, .59], "#6d9b93"]);
-    } else {
+    const roof = id === "mythora-legends" ? "#53694d" : "#72513d";
+    {
       parts.push([[0, 2.08, .88], [2.73, .115, .52], roof],
         [[0, .21, .87], [2.82, .13, .28], "#594b3c"]);
       for (const side of [-1, 1]) {
         parts.push([[1.29 * side, 1.1, 1.07], [.095, 1.82, .095], "#624b36"],
           [[.86 * side, 1.08, .91], [.68, .16, .21], "#7a5940"]);
       }
+    }
+    const palette = id === "mythora-legends" ? ["#536d61","#637966","#6b826d"] : id === "lost-light-1" ? ["#914e40","#a06147","#ae694c"] : ["#536372","#657584","#697a83"];
+    const random = randomSeed(id.charCodeAt(0));
+    // Overlapping cedar shakes, timber frame, plaster gable and shutter slats.
+    for (const side of [-1,1]) {
+      for (let row=0;row<5;row++) for(let col=0;col<8;col++) {
+        const run=.15+row*.352;
+        parts.push([[side*run,3.14-run*.573+random()*.023,-1.94+col*.39],[.48,.075,.38],palette[Math.floor(random()*3)],-side*.52]);
+      }
+      for (let j=0;j<5;j++) parts.push([[side*.78,1.06+j*.23,.723],[1.12,.025,.045],"#87664a"]);
+      parts.push([[side*.79,1.71,.76],[1.12,.085,.08],"#5c4538",side*.52],
+        [[side*.55,2.62,.80],[1.20,.105,.12],"#614937",side*-.5]);
+      for (let k=0;k<4;k++) parts.push([[side*1.24,1.22+k*.13,.83],[.13,.08,.10],palette[0]]);
+    }
+    for(let j=0;j<7;j++) parts.push([[0,2.33+j*.105,-.50],[2.7-j*.38,.116,2.65],"#cda680"]);
+    parts.push([[0,2.69,.85],[.085,.75,.095],"#604936"],[[0,2.38,.845],[2.62,.10,.09],"#5f4937"]);
+    if(id === "mythora-legends" || id === "jam") {
+      parts.push([[-.77,3.25,-.92],[.61,.84,.72],"#b79a73"]);
+      for(const side of [-1,1]) parts.push([[-.77+side*.22,3.79,-.92],[.58,.12,.87],palette[0],-side*.60]);
+      parts.push([[-.77,3.41,-.54],[.28,.39,.06],"#f5cf87"]);
+    }
+    if(id === "lost-light-1" || id === "curveshot") {
+      parts.push([[1.04,2.14,1.05],[.09,.43,.73],"#594337"],[[1.04,1.86,1.35],[.22,.32,.23],"#ffd585"],
+        [[1.04,2.04,1.35],[.30,.09,.30],"#634d3f"]);
+    }
+    if (id === "curveshot") {
+      // The mill's sails sit above the approach and stay inside the cabin footprint.
+      for (let i=0; i<4; i++) {
+        const a=i*Math.PI/2+.42;
+        parts.push([[.42*Math.sin(a),2.78+.42*Math.cos(a),1.04],[.075,.96,.11],"#634634",-a],
+          [[.64*Math.sin(a),2.78+.64*Math.cos(a),1.12],[.25,.52,.048],"#d8bc8b",-a]);
+      }
+      parts.push([[0,2.78,1.20],[.20,.20,.13],"#846245"]);
+    } else if (id === "lost-light-1") {
+      parts.push([[.91,3.29,-1.06],[.54,.14,.53],"#483f3c"],
+        [[.91,3.55,-1.06],[.29,.40,.30],"#ffd489"],
+        [[.91,3.81,-1.06],[.52,.14,.53],"#554542"]);
+      for(const offset of [-.19,.19]) parts.push([[.91+offset,3.55,-.88],[.04,.46,.05],"#554542"]);
     }
     const vertices = parts.map(([position, size, tint, angle = 0]) => {
       const box = new BoxGeometry(...size);
@@ -215,9 +267,9 @@ function Cabin({ color, lab, id }) {
     const joined = mergeGeometries(vertices);
     vertices.forEach((geometry) => geometry.dispose());
     return joined;
-  }, [color, lab, id]);
+  }, [color, id]);
   useEffect(() => () => geometry.dispose(), [geometry]);
-  return <mesh geometry={geometry}><meshStandardMaterial roughness={.84} vertexColors /></mesh>;
+  return <mesh castShadow receiveShadow geometry={geometry}><meshStandardMaterial roughness={.84} vertexColors /></mesh>;
 }
 
 function Sign({ label, z = 0, y = 1.22, tint = "#846648", marker = false }) {
@@ -279,12 +331,13 @@ function Wayfinding() {
 
 export default function Woodland({ quality, collected, onLandmark }) {
   return <>
-    <color attach="background" args={["#d2dbbb"]} />
-    <fog attach="fog" args={["#c6d3b8", 23, 85]} />
-    <hemisphereLight args={["#fff0d7", "#617e78", 1.63]} />
-    <directionalLight color="#ffe3ad" intensity={2.32} position={[-21, 15, 7]} />
+    <color attach="background" args={["#5392ab"]} />
+    <fog attach="fog" args={["#aec4bc", 18, 72]} />
+    <hemisphereLight args={["#edf8ff", "#919276", 1.13]} />
+    <directionalLight castShadow={quality !== "low"} shadow-mapSize-width={quality === "high" ? 2048 : 1024} shadow-mapSize-height={quality === "high" ? 2048 : 1024} shadow-camera-left={-36} shadow-camera-right={36} shadow-camera-top={32} shadow-camera-bottom={-32} shadow-camera-far={110} shadow-autoUpdate={false} shadow-needsUpdate={true} key={quality} shadow-normalBias={.035} shadow-bias={-.00025} color="#ffe3bc" intensity={2.48} position={[-24,31,-19]} />
     <directionalLight color="#c8ddff" intensity={.42} position={[17, 9, -9]} />
     <mesh position={[-21, 24, -75]}><sphereGeometry args={[3.5, 16, 10]} /><meshBasicMaterial color="#fff0bc" fog={false} /></mesh>
+    <PaintedSky />
     <Terrain />
     <Wayfinding />
     {trails.map((trail, i) => <Trail key={i} points={trail} width={i === 0 ? 1.28 : .9} />)}
@@ -293,11 +346,9 @@ export default function Woodland({ quality, collected, onLandmark }) {
       <circleGeometry args={[1, 28]} /><meshStandardMaterial color="#629b98" roughness={.32} metalness={.08} />
     </mesh>
     {landmarks.map(({ id, x, z, kind, name, color }) => <group key={id} position={[x, ground(x, z), z]} onClick={(event) => { event.stopPropagation(); onLandmark(id); }}>
-      {(kind === "cabin" || kind === "lab") && <Cabin color={color} lab={kind === "lab"} id={id} />}
-      {kind === "stone" && [-1, 1].map((side) => <group key={side} position={[side * .77, 0, -.8]} rotation={[0, side * .21, side * .12]}>
-        <Box position={[0, .77, 0]} size={[.62, 1.63, .61]} color="#8a8d76" />
-        <Box position={[0, 1.62, 0]} size={[.69, .23, .66]} color="#a5a487" />
-      </group>)}
+      {kind === "lab" && <Observatory />}
+      {kind === "cabin" && <Cabin color={color} id={id} />}
+      {kind === "stone" && <AncientGate />}
       <Sign label={name} z={kind === "sign" ? 0 : 1.76} y={kind === "sign" ? 1.52 : 1.05} tint={kind === "lab" ? "#87c8bd" : id === "meadow" ? "#d5ba70" : "#c49f64"} marker />
     </group>)}
     {crystals.map(([x, z], i) => collected.has(i) ? null : <mesh key={i} position={[x, ground(x, z) + .39, z]} scale={[.22, .47, .22]} rotation={[.1, i * .75, .2]}>

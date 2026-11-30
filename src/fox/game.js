@@ -3,7 +3,7 @@ import { blocked, bounds, crystals, ground, landmarks, meadow, randomSeed, spawn
 const RECORD = "ae-fox-rabbit-best-v1";
 export const duration = 60;
 export const keymap = {
-  KeyW: "forward", ArrowUp: "forward", KeyS: "back", ArrowDown: "back",
+  KeyQ: "lookLeft", KeyR: "lookRight", KeyW: "forward", ArrowUp: "forward", KeyS: "back", ArrowDown: "back",
   KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
   ShiftLeft: "sprint", ShiftRight: "sprint", Space: "jump", KeyE: "interact",
 };
@@ -14,12 +14,13 @@ const approach = (current, target, amount) => current + (target - current) * amo
 
 export function resetPlayer(game) {
   const [x, z] = game.round ? [14.6, 8.3] : spawn;
-  Object.assign(game.player, { x, z, y: ground(x, z), vx: 0, vz: 0, vy: 0, onGround: true, angle: Math.PI, speed: 0, gait: 0, time: 0, jumpBuffer: 0, landing: 0, turn: 0, pounceLeft: 0, lunge: 0 });
-  Object.assign(game.view, { yaw: 0, pitch: .24, distance: 7.2, snap: true });
+  Object.assign(game.player, { x, z, y: ground(x, z), vx: 0, vz: 0, vy: 0, onGround: true, angle: Math.PI, look: Math.PI, headOffset: 0, engaged: false, basis: 0, speed: 0, gait: 0, time: 0, jumpBuffer: 0, landing: 0, turn: 0, pounceLeft: 0, lunge: 0 });
+  Object.assign(game.view, { yaw: 0, pitch: .24, distance: 5.8, snap: true, manual: 0, orbiting: false });
 }
 
 export function clearInput(input) {
   input.keys.clear();
+  input.gesture = (input.gesture || 0) + 1;
   Object.assign(input, { x: 0, y: 0, jump: false, sprint: false, interact: false });
 }
 
@@ -67,6 +68,33 @@ export function nearestLandmark(player) {
   return id;
 }
 
+export const angleDelta = (to, from) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+export function orbit(game, dx, dy) {
+  const { view, player } = game;
+  view.yaw -= dx * .0075;
+  view.pitch = clamp(view.pitch + dy * .006, .09, .84);
+  view.manual = .95;
+  player.basis = view.yaw;
+  player.headOffset = clamp(angleDelta(view.yaw + Math.PI, player.angle), -.76, .76);
+}
+
+export function updateLook(game, dt) {
+  const { player: p, view, input } = game;
+  view.manual = Math.max(0, view.manual - dt);
+  const pan = Number(input.keys.has("KeyQ")) - Number(input.keys.has("KeyR"));
+  if (pan && !p.engaged) {
+    p.headOffset = clamp(p.headOffset + pan * 2.3 * dt, -.86, .86);
+  } else if (!view.manual && !view.orbiting && p.engaged) {
+    p.headOffset *= Math.exp(-dt * 4);
+  }
+  p.look += angleDelta(p.angle + p.headOffset, p.look) * -Math.expm1(-dt * 9);
+  if (!view.manual && !view.orbiting) {
+    const offset = angleDelta(p.look + Math.PI, view.yaw);
+    view.yaw += clamp(offset * -Math.expm1(-dt * 4.3), -dt * 3.8, dt * 3.8);
+  }
+}
+
 export function updatePlayer(game, dt) {
   const { player: p, input, view } = game;
   const keys = input.keys;
@@ -75,8 +103,17 @@ export function updatePlayer(game, dt) {
   const z = Number(pressed("KeyS", "ArrowDown")) - Number(pressed("KeyW", "ArrowUp")) + input.y;
   const divisor = Math.max(1, Math.hypot(x, z));
   const speed = input.sprint || pressed("ShiftLeft", "ShiftRight") ? 7.7 : 4.25;
-  const sin = Math.sin(view.yaw), cos = Math.cos(view.yaw);
-  const moving = Math.hypot(x, z) > .04;
+  const moving = Math.hypot(x, z) > .09;
+  // Hold a camera-relative frame for each continuous gesture. Automatic follow
+  // never feeds a new heading back into a held sideways or reverse command.
+  const inputAngle = Math.atan2(x, z);
+  if (moving && (!p.engaged || p.gesture !== input.gesture || Math.abs(angleDelta(inputAngle, p.inputAngle)) > Math.PI / 3)) {
+    p.basis = view.yaw;
+    p.inputAngle = inputAngle;
+    p.gesture = input.gesture;
+  }
+  p.engaged = moving;
+  const sin = Math.sin(p.basis), cos = Math.cos(p.basis);
   const smoothing = 1 - Math.exp(-dt * (p.onGround ? (moving ? 16 : 20) : 6));
   const boost = p.lunge > 0 ? 7.2 : 0;
   p.vx = approach(p.vx, boost ? Math.sin(p.angle) * boost : (x * cos + z * sin) * speed / divisor, boost ? 1 : smoothing);
@@ -117,6 +154,7 @@ export function updatePlayer(game, dt) {
     p.turn = approach(p.turn, clamp(delta, -1, 1), Math.min(1, dt * 12));
     p.angle += delta * (1 - Math.exp(-dt * (p.onGround ? 18 : 12)));
   }
+  updateLook(game, dt);
   p.gait += dt * p.speed * (p.speed > 5 ? 2.85 : 3.5);
   if (p.lunge > 0) catchRabbit(game, 1.2);
   p.time += dt;

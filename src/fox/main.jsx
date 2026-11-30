@@ -1,7 +1,7 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { archive, email, featured, profiles, skills } from "../data/showcase.js";
-import { clearInput, createGame, keymap, nearestLandmark, pounce, resetPlayer, startRound } from "./game.js";
+import { clearInput, createGame, keymap, nearestLandmark, orbit, pounce, resetPlayer, startRound } from "./game.js";
 import { crystals, landmarks } from "./world.js";
 import "./fox.css";
 
@@ -87,6 +87,7 @@ function TouchControls({ game, onInteract, canInteract, round }) {
     if (pointer.current !== event.pointerId) return;
     pointer.current = null;
     game.input.x = game.input.y = 0;
+    game.input.gesture++;
     stick.current.style.transform = "";
   }
   return <div className="fox-touch">
@@ -166,8 +167,12 @@ function App() {
       if (!event.repeat && event.code === "Space") game.input.jump = true;
       if (!event.repeat && event.code === "KeyE") game.input.interact = true;
     }
-    function up(event) { game.input.keys.delete(event.code); }
-    function clear() { clearInput(game.input); pointer.current = null; }
+    function up(event) {
+      if (!game.input.keys.delete(event.code)) return;
+      const movement = ["forward", "back", "left", "right"];
+      if (movement.includes(keymap[event.code]) && !Array.from(game.input.keys).some(code => movement.includes(keymap[code]))) game.input.gesture++;
+    }
+    function clear() { clearInput(game.input); pointer.current = null; game.view.orbiting = false; }
     function visibility() { setHidden(document.hidden); clear(); }
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
@@ -192,11 +197,11 @@ function App() {
     const dx = event.clientX - held.x, dy = event.clientY - held.y;
     if (!dx && !dy) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    game.view.yaw -= dx * .0075;
-    game.view.pitch = Math.max(.13, Math.min(.86, game.view.pitch + dy * .006));
+    game.view.orbiting = true;
+    orbit(game, dx, dy);
     held.x = event.clientX; held.y = event.clientY;
   }
-  function dragEnd(event) { if (pointer.current?.id === event.pointerId) pointer.current = null; }
+  function dragEnd(event) { if (pointer.current?.id === event.pointerId) { pointer.current = null; game.view.orbiting = false; } }
   const spot = landmarks.find(({ id }) => id === view.spot);
 
   return <main className="fox-app">
@@ -214,15 +219,15 @@ function App() {
       <div><a href="/#portfolio">Quick Portfolio</a>{active && <button onClick={() => { clearInput(game.input); setPanel("menu"); }} aria-label="Pause and settings">Menu</button>}</div>
     </header>
     {!active && !error && <section className="fox-welcome" aria-labelledby="fox-title">
-      <p className="fox-kicker">AE Studio · Playable portfolio</p>
+      <p className="fox-kicker">Asheed Eliyangod · Playable portfolio</p>
       <h1 id="fox-title">Fox Adventure</h1>
-      <p>Explore the woodland as a fox. Visit Asheed Eliyangod’s project village, find the AI laboratory, or chase rabbits in the meadow.</p>
-      <div className="fox-links"><button className="fox-primary" disabled={!ready} onClick={(event) => { event.currentTarget.blur(); setActive(true); }}>Start Adventure</button><a href="/#portfolio">Quick Portfolio</a></div>
+      <p>Follow the woodland trails to Asheed Eliyangod’s games, or take a detour through Rabbit Meadow.</p>
+      <div className="fox-links"><button className="fox-primary" disabled={!ready} onClick={(event) => { event.currentTarget.blur(); setActive(true); }}>Start Adventure <span aria-hidden="true">↗</span></button><a href="/#portfolio">Quick Portfolio</a></div>
       {!ready && <p className="fox-loading" role="status">Loading the woodland…</p>}
     </section>}
     {error && <section className="fox-welcome" role="alert"><h1>The woodland couldn’t load</h1><p>Open the portfolio directly or try starting the 3D scene again.</p><div className="fox-links"><button className="fox-primary" onClick={retry}>Retry loading</button><a href="/#portfolio">Open Quick Portfolio</a></div></section>}
     {active && !error && <>
-      <div className="fox-status"><span>Crystals {view.collected.size}/{crystals.length}</span>{view.collected.size === crystals.length && <strong>All crystals discovered</strong>}</div>
+      <div className="fox-status"><span><i aria-hidden="true">◇</i> Crystals <b>{view.collected.size}/{crystals.length}</b></span>{view.collected.size === crystals.length && <strong>All crystals discovered</strong>}</div>
       {round && <section className="fox-score" aria-label="Rabbit challenge scoreboard">
         <header><strong>Rabbit Meadow</strong><time dateTime={"PT" + view.remaining + "S"}>{view.remaining}s</time></header>
         <div className="fox-clock" aria-hidden="true"><span style={{ width: (view.remaining / 60 * 100) + "%" }} /></div>
@@ -239,10 +244,10 @@ function App() {
         <option value="auto">Auto</option><option value="high">High</option><option value="balanced">Balanced</option><option value="low">Low</option>
       </select></label>
       {view.metrics && <p className="fox-tags">{view.metrics.fps} FPS · {view.metrics.ms} ms/frame · {view.metrics.calls} draw calls · {view.metrics.triangles.toLocaleString()} triangles</p>}
-      <p>Drag to look and scroll to zoom. On touch, use the joystick while dragging the woodland with your other hand.</p>
+      <p>Drag to orbit and scroll to zoom. While standing, use Q and R to turn the fox’s head. On touch, use the joystick while dragging the woodland with your other hand.</p>
       <p className="fox-tags">Home Camp connects the western cabins, northern laboratory and eastern meadow. Follow the trail signs.</p>
       <div className="fox-links"><button className="fox-primary" onClick={close}>Resume</button><button onClick={reset}>Reset position</button><button onClick={home}>Return to welcome</button></div>
-      <a className="fox-inline" href="/#portfolio">Quick Portfolio</a>
+      <div className="fox-links"><a href="/#portfolio">Quick Portfolio</a><a href="/woodland/CREDITS.txt" target="_blank" rel="noreferrer">Art credits</a></div>
     </Dialog>}
     {panel && panel !== "menu" && <Dialog title={landmarks.find(({ id }) => id === panel)?.name ?? "Woodland landmark"} close={close}>
       <LandmarkContent id={panel} onStart={start} best={view.best} collected={view.collected} />

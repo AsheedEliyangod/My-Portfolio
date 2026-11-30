@@ -1,13 +1,10 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { CanvasTexture, Color, ConeGeometry, SphereGeometry, Vector3 } from "three";
+import { Color, ConeGeometry, SphereGeometry, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { ground } from "./world.js";
 
-const russet = "#d26a32";
-const amber = "#e99149";
-const dusk = "#513236";
-const cream = "#fff1d0";
+const dusk = "#382d31";
 
 function part(color, position, scale, tilt = 0, ear = false) {
   return { color, position, scale, tilt, ear };
@@ -30,142 +27,46 @@ function bake(parts) {
   return geometry;
 }
 
-const torso = [
-  part(russet, [0, .64, -.08], [.30, .28, .68]),
-  part(amber, [0, .65, -.45], [.29, .27, .35]),
-  part(cream, [0, .50, .14], [.24, .15, .39]),
-  part(amber, [0, .78, .43], [.275, .29, .30]),
-  part(cream, [0, .67, .58], [.229, .25, .17]),
-];
-const mask = [
-  part(russet, [0, .08, .03], [.30, .237, .31]),
-  part(cream, [0, -.04, .25], [.229, .13, .25]),
-  part(amber, [0, .045, .29], [.164, .115, .20]),
-  part(dusk, [0, .035, .482], [.081, .052, .068]),
-];
-for (const side of [-1, 1]) mask.push(
-  part(russet, [side * .212, .326, -.036], [.131, .258, .12], -side * .23, true),
-  part("#99565a", [side * .222, .337, .034], [.073, .172, .056], -side * .23, true),
-  part(cream, [side * .207, -.054, .153], [.136, .10, .19], side * .23),
-  part(dusk, [side * .228, .118, .226], [.040, .045, .032]),
-  part("#fff3da", [side * .232, .132, .253], [.014, .014, .009]),
-);
-const foreleg = [
-  part(russet, [0, -.13, 0], [.087, .205, .11]),
-  part(dusk, [0, -.32, .015], [.065, .157, .07]),
-  part(dusk, [0, -.435, .067], [.081, .068, .117]),
-];
-const hindleg = [
-  part(amber, [0, -.092, -.042], [.126, .174, .152]),
-  part(russet, [0, -.239, -.09], [.076, .14, .09]),
-  part(dusk, [0, -.37, -.026], [.075, .105, .084]),
-  part(dusk, [0, -.435, .055], [.086, .067, .114]),
-];
-const brush = [
-  part(russet, [0, .023, -.31], [.164, .178, .41]),
-  part(amber, [0, .08, -.63], [.222, .215, .45]),
-  part(cream, [0, .15, -.92], [.171, .159, .32]),
-];
-const feet = [[-.21, .40], [.21, .40], [-.22, -.42], [.22, -.42]];
-
-function softShade() {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 48;
-  const ctx = canvas.getContext("2d");
-  const gradient = ctx.createRadialGradient(24, 24, 1, 24, 24, 23);
-  gradient.addColorStop(0, "rgba(29,36,22,.56)");
-  gradient.addColorStop(.55, "rgba(29,36,22,.22)");
-  gradient.addColorStop(1, "rgba(29,36,22,0)");
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 48, 48);
-  return new CanvasTexture(canvas);
-}
-
-export function Fox({ game }) {
-  const root = useRef();
-  const body = useRef();
-  const head = useRef();
-  const shadow = useRef();
-  const tail = useRef();
-  const legs = useRef([]);
-  const previous = useRef({ stride: 0, run: 0, lift: 0, pitch: 0 });
-  const rig = useMemo(() => [torso, mask, foreleg, hindleg, brush].map(bake), []);
-  const shade = useMemo(softShade, []);
-  useEffect(() => () => { shade.dispose(); rig.forEach((geometry) => geometry.dispose()); }, [shade, rig]);
-  useFrame((_, dt) => {
-    const p = game.player;
-    const smoothing = 1 - Math.exp(-Math.min(dt, .1) * 15);
-    const state = previous.current;
-    state.stride += (Math.min(p.speed / 3.5, 1) - state.stride) * smoothing;
-    state.run += (Math.max(0, Math.min(1, (p.speed - 4) / 3.5)) - state.run) * smoothing;
-    state.lift += ((p.onGround ? 0 : 1) - state.lift) * smoothing;
-    const attack = p.lunge > 0;
-    const lean = p.onGround ? .07 * state.run : p.vy > 0 ? -.21 : .18;
-    state.pitch += ((attack ? -.25 : lean) - state.pitch) * smoothing;
-    const floor = ground(p.x, p.z);
-    shadow.current.position.set(p.x, floor + .052, p.z);
-    shadow.current.rotation.z = -p.angle;
-    shadow.current.material.opacity = Math.max(.27, 1 - (p.y - floor) * .62);
-    root.current.position.set(p.x, p.y, p.z);
-    root.current.rotation.y = p.angle;
-    const breathe = Math.sin(p.time * 2.7) * .014 * (1 - state.stride);
-    body.current.position.y = breathe + (Math.cos(p.gait * 2) * .026 + Math.sin(p.gait) * .055 * state.run) * state.stride - p.landing * .075;
-    body.current.rotation.set(state.pitch, 0, -.115 * p.turn * state.stride);
-    head.current.rotation.x = -state.pitch * .6 - .031 * Math.sin(p.gait * 2) * state.stride;
-    head.current.rotation.y = -.15 * p.turn;
-    tail.current.rotation.y = Math.sin(p.time * (3.15 + state.run)) * (.22 + .08 * state.stride) - .17 * p.turn;
-    tail.current.rotation.x = .09 + state.run * .16 + .11 * Math.sin(p.time * 2.5) - .22 * state.lift;
-    for (let i = 0; i < legs.current.length; i++) {
-      const swing = Math.sin(p.gait + (i === 0 || i === 3 ? 0 : Math.PI) + (i % 2) * .72 * state.run);
-      const tucked = attack ? (i < 2 ? -1.05 : .78) : (i < 2 ? -.54 : .56);
-      legs.current[i].rotation.x = swing * state.stride * (.52 + .47 * state.run) * (1 - state.lift) + tucked * state.lift;
-      legs.current[i].position.y = .50 + Math.max(0, swing) * .057 * state.stride * (1 - state.lift);
-    }
-  });
-  const skin = useMemo(() => new Color("#ffffff"), []);
-  return <>
-    <mesh ref={shadow} rotation={[-Math.PI / 2, 0, 0]}>
-      <planeGeometry args={[1.52, 2.66]} /><meshBasicMaterial map={shade} transparent depthWrite={false} />
-    </mesh>
-    <group ref={root}>
-      <group ref={body}>
-        <mesh geometry={rig[0]}><meshStandardMaterial color={skin} vertexColors roughness={.85} /></mesh>
-        <mesh ref={head} geometry={rig[1]} position={[0, .94, .64]}><meshStandardMaterial vertexColors roughness={.82} /></mesh>
-        {feet.map(([x, z], i) => <mesh key={i} ref={(node) => { legs.current[i] = node; }} geometry={rig[i < 2 ? 2 : 3]} position={[x, .5, z]}>
-          <meshStandardMaterial vertexColors roughness={.9} />
-        </mesh>)}
-        <mesh ref={tail} geometry={rig[4]} position={[0, .63, -.52]}><meshStandardMaterial vertexColors roughness={.88} /></mesh>
-      </group>
-    </group>
-  </>;
-}
-
 export function Rabbit({ rabbit }) {
   const mesh = useRef();
-  const geometry = useMemo(() => {
-    const shapes = [
-      part(rabbit.color, [0, .22, -.035], [.2, .24, .31]),
-      part(rabbit.color, [0, .35, .23], [.167, .175, .181]),
-      part("#fcf1da", [0, .22, -.31], [.103, .103, .107]),
-      part("#f0d7bd", [0, .30, .35], [.114, .085, .088]),
+  const ears = useRef(), paws = useRef();
+  const rig = useMemo(() => {
+    const body = [
+      part(rabbit.color,[0,.24,-.08],[.21,.24,.32]),
+      part(rabbit.color,[0,.38,.19],[.16,.175,.16]),
+      part("#fff0da",[0,.25,-.363],[.095,.09,.085]),
+      part("#ecd6bd",[0,.331,.319],[.117,.074,.077]),
+      part("#b47773",[0,.351,.391],[.033,.024,.020])
     ];
-    for (const side of [-1, 1]) shapes.push(
-      part(rabbit.color, [side * .102, .57, .205], [.064, .195, .057], -side * .17),
-      part("#c78888", [side * .109, .597, .242], [.031, .136, .031], -side * .17),
-      part(dusk, [side * .123, .402, .33], [.030, .036, .024]),
-    );
-    return bake(shapes);
+    const pinnae = [], feet = [];
+    for (const side of [-1,1]) {
+      body.push(part(rabbit.color,[side*.146,.20,-.14],[.117,.167,.164]),
+        part(dusk,[side*.123,.416,.279],[.038,.041,.029]),
+        part("#fff4dc",[side*.139,.431,.294],[.012,.012,.009]));
+      pinnae.push(part(rabbit.color,[side*.078,.117,-.016],[.063,.172,.048],-side*.22),
+        part("#d59e9e",[side*.081,.13,.011],[.038,.121,.032],-side*.22));
+      feet.push(part(rabbit.color,[side*.15,0,-.10],[.084,.053,.16]),
+        part("#ddc7af",[side*.108,.007,.17],[.049,.056,.10]));
+    }
+    return [body,pinnae,feet].map(bake);
   }, [rabbit.color]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(() => () => rig.forEach(g => g.dispose()), [rig]);
   useFrame(() => {
     const node = mesh.current;
     node.visible = rabbit.sleep <= 0;
-    node.position.set(rabbit.x, rabbit.y, rabbit.z);
-    node.rotation.y = rabbit.angle;
-    const bounce = Math.sin(rabbit.phase * 2) * Math.min(.14, (rabbit.speed || 0) * .037);
-    node.scale.set(1 - bounce * .3, 1 + bounce, 1 - bounce * .45);
+    if (!node.visible) return;
+    const drive = Math.min(1,rabbit.speed/3), wave = Math.sin(rabbit.phase);
+    node.position.set(rabbit.x,rabbit.y,rabbit.z);
+    node.rotation.set(drive*Math.cos(rabbit.phase)*.16,rabbit.angle,0,"YXZ");
+    node.scale.set(1,1+drive*wave*.07,1+drive*wave*.10);
+    ears.current.rotation.set(-.12-drive*.66+.08*Math.sin(rabbit.phase*.55),.15*Math.sin(rabbit.phase*.43),.065*Math.sin(rabbit.phase*.68));
+    paws.current.rotation.x = drive*wave*.65;
   });
-  return <mesh ref={mesh} geometry={geometry}><meshStandardMaterial vertexColors roughness={.88} /></mesh>;
+  return <group ref={mesh}>
+    <mesh geometry={rig[0]}><meshLambertMaterial vertexColors /></mesh>
+    <mesh ref={ears} position={[0,.48,.17]} geometry={rig[1]}><meshLambertMaterial vertexColors /></mesh>
+    <mesh ref={paws} position={[0,.06,0]} geometry={rig[2]}><meshLambertMaterial vertexColors /></mesh>
+  </group>;
 }
 
 export function CatchBurst({ game }) {

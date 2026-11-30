@@ -1,0 +1,11 @@
+Fox
+Source: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox
+Model by PixelMannen (2014), CC0 1.0.
+Rigging and animations by tomkranis (2014), CC BY 4.0.
+glTF conversion by AsoboStudio and scurest (2017), CC BY 4.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+https://creativecommons.org/licenses/by/4.0/
+The distributed GLB is unmodified. The application blends Survey, Walk and Run,
+poses the jumping and pouncing fox, and adds an intentional head turn, eyes, nose and ear markings at runtime.
+
+Woodland, architecture, foliage, sky, rabbits and user interface are created in code for this project.

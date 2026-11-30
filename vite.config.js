@@ -5,7 +5,7 @@ import react from "@vitejs/plugin-react";
 import { pages, render, sitemap } from "./scripts/showcase.mjs";
 
 const home = fileURLToPath(new URL("./index.html", import.meta.url));
-const publicAssets = ["showcase.css", "robots.txt", "resume.pdf", "resume.txt", "media/ae-icon.png", "media/curveshot.jpg", "media/social-card.png", "media/fox-adventure.jpg"];
+const publicAssets = ["woodland/sky.jpg", "woodland/brush.jpg", "woodland/fox.glb", "woodland/CREDITS.txt", "showcase.css", "robots.txt", "resume.pdf", "resume.txt", "media/ae-icon.png", "media/curveshot.jpg", "media/social-card.png", "media/fox-adventure.jpg"];
 const explore = fileURLToPath(new URL("./explore/index.html", import.meta.url));
 
 function staticShowcase() {

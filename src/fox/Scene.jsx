@@ -1,7 +1,8 @@
 import { useEffect, useRef, Suspense } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Vector3 } from "three";
-import { CatchBurst, Fox, Rabbit } from "./animals.jsx";
+import Fox from "./Fox.jsx";
+import { CatchBurst, Rabbit } from "./animals.jsx";
 import { finishRound, nearestLandmark, pounce, updatePlayer, updateRabbits } from "./game.js";
 import { cameraClearance, ground } from "./world.js";
 import Woodland from "./Woodland.jsx";
@@ -47,8 +48,9 @@ function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, a
     const { player: p, view } = game;
     const mobile = size.width < 680;
     const d = view.distance * (mobile ? 1.10 : 1);
+    const yaw = active ? view.yaw : -1.55;
     const forward = Math.cos(view.pitch);
-    const dx = Math.sin(view.yaw) * d * forward, dz = Math.cos(view.yaw) * d * forward;
+    const dx = Math.sin(yaw) * d * forward, dz = Math.cos(yaw) * d * forward;
     const dt = Math.min(delta, .1);
     const rise = Math.sin(view.pitch) * d;
     const floor = ground(p.x, p.z);
@@ -62,8 +64,13 @@ function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, a
     const factor = cameraFraction.current;
     const x = p.x + dx * factor, z = p.z + dz * factor;
     desired.current.set(x, Math.max(ground(x, z) + .85, height + 1.25 + rise * factor), z);
-    target.current.set(p.x - Math.sin(view.yaw) * 1.18, height + 1.12, p.z - Math.cos(view.yaw) * 1.18);
+    target.current.set(p.x + Math.sin(p.look) * .94, height + .99, p.z + Math.cos(p.look) * .94);
+    if (!active) target.current.z -= 1.65;
     camera.position.lerp(desired.current, clipped ? 1 : smoothing);
+    const actual = camera.position;
+    const cx = actual.x-p.x, cy = actual.y-height-1.25, cz = actual.z-p.z;
+    const safe = cameraClearance(p.x,height+1.25,p.z,cx,cy,cz);
+    if (safe < 1) actual.set(p.x+cx*safe,height+1.25+cy*safe,p.z+cz*safe);
     aim.current.lerp(target.current, view.snap ? 1 : Math.min(1, smoothing * 1.25));
     camera.lookAt(aim.current);
     view.snap = false;
@@ -101,7 +108,7 @@ export default function Scene({ quality, game, active, paused, hidden, collected
   const phone = window.matchMedia("(pointer: coarse), (max-width: 680px)").matches;
   const effective = quality === "auto" ? (phone ? "low" : "balanced") : quality;
   const dpr = Math.min(window.devicePixelRatio || 1, presets[effective]);
-  return <Canvas
+  return <Canvas shadows={effective !== "low"}
     camera={{ fov: phone ? 53 : 48, near: .11, far: 105 }}
     dpr={dpr}
     frameloop={hidden ? "never" : "always"}
