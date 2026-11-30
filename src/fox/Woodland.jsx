@@ -55,18 +55,21 @@ function Trail({ points, width }) {
     const indices = [];
     const colors = [];
     const pigment = new Color();
-    const lanes = [-1, -.72, 0, .72, 1];
+    const lanes = [-1, -.68, 0, .68, 1];
+    const length = curve.getLength();
     for (let i = 0; i <= 60; i++) {
-      const pos = curve.getPoint(i / 60);
-      const dir = curve.getTangent(i / 60);
+      const pos = curve.getPointAt(i / 60);
+      const dir = curve.getTangentAt(i / 60);
+      const endDistance = length * Math.min(i, 60 - i) / 60;
+      const fade = Math.min(1, endDistance / 1.4);
       for (const side of lanes) {
-        const scale = width * side * (1 + Math.sin(i * .45 + side) * .12 + Math.sin(i * 1.25) * .035);
+        const scale = width * (.48 + .52 * fade) * side * (1 + Math.sin(i * .29 + side) * .065 + Math.sin(i * .71) * .025);
         const x = pos.x + dir.z * scale;
         const z = pos.z - dir.x * scale;
         coords.push(x, ground(x, z) + .043, z);
         pigment.copy(packedSoil).lerp(lightSoil, .45 + Math.cos(i * .31 + side * .8) * .23);
         pigment.lerp(green, Math.abs(side) > .9 ? .85 : Math.abs(side) > .65 ? .2 : 0);
-        colors.push(pigment.r, pigment.g, pigment.b, Math.abs(side) === 1 ? 0 : 1);
+        colors.push(pigment.r, pigment.g, pigment.b, Math.abs(side) === 1 ? 0 : fade);
       }
       if (i) for (let j = 0; j < lanes.length - 1; j++) {
         const end = i * lanes.length + j, start = end - lanes.length;
@@ -125,13 +128,15 @@ function Landscape({ quality }) {
       const y = ground(x, z) + Math.max(0, Math.abs(x) - 29, Math.abs(z) - 26) * .2;
       const type = isGrove ? (i % 5 < 2 ? 0 : i % 2 + 1) : i % 5 < 3 ? 0 : i % 2 + 1;
       const scale = h * (isGrove ? 1.15 : 1.25);
-      trees[type].push([x, y, z, scale, scale, scale, random()*6.28, i % 4 ? "#ffffff" : "#ece5bc"]);
-      if (isGrove) fungi.push([x+.55,y+.012,z+.18,1,1,1,random()*6,"#fff8ef"]);
+      const breadth = isGrove ? scale * .92 : scale;
+      trees[type].push([x, y, z, breadth, scale, breadth, random()*6.28, i % 4 ? "#ffffff" : "#ece5bc"]);
+      if (isGrove) fungi.push([x+.55,ground(x+.55,z+.18)+.012,z+.18,.84,.82,.84,random()*6,"#fff8ef"]);
     }
     for (let i = 0; i < (quality === "low" ? 420 : quality === "high" ? 1450 : 950); i++) {
-      const center = [[-4, 9], [5, 5], [11, 10], [19, 12], [-17, -4], [4, -12]][i % 6];
+      const center = [[-4, 9], [5, 5], [11, 10], [19, 12], [-17, -4.2], [4, -12]][Math.floor(i / 3) % 6];
       const x = i % 3 ? (random() - .5) * 59 : center[0] + (random() - .5) * 7;
       const z = i % 3 ? (random() - .5) * 53 : center[1] + (random() - .5) * 6;
+      if (landmarks.some(spot => spot.kind === "cabin" && Math.abs(x - spot.x) < 1.85 && z > spot.z - 2.1 && z < spot.z + 1.9)) continue;
       if (trails.some((path) => path.slice(1).some(([endX, endZ], j) => {
         const [startX, startZ] = path[j];
         const dx = endX - startX, dz = endZ - startZ;
@@ -140,10 +145,10 @@ function Landscape({ quality }) {
       }))) continue;
       const y = ground(x, z), spin = random() * 6;
 
-      if (i % 23 === 0) shrubs.push([x, y + .22, z, .67, .36, .51, spin, "#4e7951"]);
-      if (i % 11 === 0) rocks.push([x, y + .09, z, .27 + random() * .24, .17 + random() * .09, .23, spin, i % 2 ? "#8b8a76" : "#777a6d"]);
+      if (i % 23 === 0) shrubs.push([x, y + .17, z, .54, .28, .44, spin, "#4e7951"]);
+      if (i % 11 === 0) rocks.push([x, y + .09, z, .22 + random() * .18, .13 + random() * .085, .21, spin, i % 2 ? "#8b8a76" : "#777a6d"]);
       else if (i % 3 === 0) flowers.push([x,y,z,.8, .72 + random()*.52, .8,spin,"#fff9eb"]);
-      grass.push([x,y,z,1.1,.85+random()*.4,1.1,spin,i%2 ? "#efedcf" : "#fffef9"]);
+      grass.push([x,y,z,.96,.63+random()*.31,.96,spin,i%2 ? "#efedcf" : "#fffef9"]);
     }
     return { trees, rocks, flowers, grass, fungi, shrubs };
   }, [quality]);
@@ -195,9 +200,9 @@ function Cabin({ color, id }) {
     const parts = [
       [[0, .13, -.52], [3.22, .26, 2.82], "#858170"],
       [[0, 1.26, -.55], [2.87, 2.22, 2.49], color],
-      [[0, .89, .77], [.69, 1.47, .11], "#624438"],
+      [[0, 1.02, .77], [.82, 1.72, .11], "#624438"],
       [[0, .11, .99], [.98, .18, .52], "#938573"],
-      [[.105, .88, .851], [.061, .067, .081], "#e5b968"],
+      [[.21, .96, .851], [.061, .067, .081], "#e5b968"],
       [[.91, 2.76, -1.06], [.38, .96, .37], "#89786d"],
     ];
     for (const side of [-1, 1]) parts.push(
@@ -269,10 +274,10 @@ function Cabin({ color, id }) {
     return joined;
   }, [color, id]);
   useEffect(() => () => geometry.dispose(), [geometry]);
-  return <mesh castShadow receiveShadow geometry={geometry}><meshStandardMaterial roughness={.84} vertexColors /></mesh>;
+  return <mesh castShadow receiveShadow scale={[1, 1.13, 1]} geometry={geometry}><meshStandardMaterial roughness={.84} vertexColors /></mesh>;
 }
 
-function Sign({ label, z = 0, y = 1.22, tint = "#846648", marker = false }) {
+function Sign({ label, x = 0, z = 0, y = 1.22, width = 1.82, tint = "#846648", marker = false }) {
   const texture = useMemo(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 512; canvas.height = 128;
@@ -292,10 +297,10 @@ function Sign({ label, z = 0, y = 1.22, tint = "#846648", marker = false }) {
   }, [label, tint]);
   useEffect(() => () => texture.dispose(), [texture]);
   return <>
-    <Box position={[0, y / 2, z]} size={[.12, y, .13]} color="#694f36" />
-    {marker && <mesh position={[0, y + .41, z]} scale={[.09, .13, .09]}><octahedronGeometry /><meshBasicMaterial color="#ffe6a8" /></mesh>}
-    <mesh position={[0, y, z + .075]}>
-      <planeGeometry args={[2.1, .53]} /><meshBasicMaterial map={texture} side={2} />
+    <Box position={[x, y / 2, z]} size={[.09, y, .10]} color="#694f36" />
+    {marker && <mesh position={[x, y + .31, z]} scale={[.065, .10, .065]}><octahedronGeometry /><meshBasicMaterial color="#ffe6a8" /></mesh>}
+    <mesh position={[x, y, z + .06]}>
+      <planeGeometry args={[width, width / 4]} /><meshBasicMaterial map={texture} side={2} />
     </mesh>
   </>;
 }
@@ -303,7 +308,7 @@ function Sign({ label, z = 0, y = 1.22, tint = "#846648", marker = false }) {
 const markers = [
   [-6.1, -4.2, "Project Village", "#cb9662", -.13],
   [5.7, -10.8, "AI Laboratory", "#92cbb9", .13],
-  [9.6, 6.6, "Rabbit Meadow", "#cfba7d", .4],
+  [6.7, 5.5, "Meadow →", "#cfba7d", -.26],
   [-9, 5.8, "Skills Forest", "#b1c386", -.48],
 ];
 
@@ -315,8 +320,8 @@ function Wayfinding() {
         const px = x + (axis === "x" ? i * 1.4 : 0);
         const pz = z + (axis === "z" ? i * 1.4 : 0);
         const py = ground(px, pz);
-        pieces.push([px, py + .39, pz, .14, .78, .15, .05 * i, "#896950"]);
-        if (i + 1 < count) pieces.push([px + (axis === "x" ? .7 : 0), py + .44, pz + (axis === "z" ? .7 : 0), 1.45, .11, .10, axis === "x" ? 0 : Math.PI / 2, "#a48459"]);
+        pieces.push([px, py + .43, pz, .105, .86, .11, Math.sin(i * 2.1) * .10, "#896950"]);
+        if (i + 1 < count) pieces.push([px + (axis === "x" ? .7 : 0), py + .54, pz + (axis === "z" ? .7 : 0), 1.45, .086, .08, axis === "x" ? 0 : Math.PI / 2, "#a48459"]);
       }
     }
     return pieces;
@@ -324,7 +329,7 @@ function Wayfinding() {
   return <>
     <Batch entries={rails}><boxGeometry args={[1, 1, 1]} /></Batch>
     {markers.map(([x, z, label, tint, angle]) => <group key={label} position={[x, ground(x, z), z]} rotation={[0, angle, 0]}>
-      <Sign label={label} tint={tint} y={1.33} />
+      <Sign label={label} tint={tint} width={1.58} y={1.15} />
     </group>)}
   </>;
 }
@@ -340,7 +345,7 @@ export default function Woodland({ quality, collected, onLandmark }) {
     <PaintedSky />
     <Terrain />
     <Wayfinding />
-    {trails.map((trail, i) => <Trail key={i} points={trail} width={i === 0 ? 1.28 : .9} />)}
+    {trails.map((trail, i) => <Trail key={i} points={trail} width={i === 0 ? 1.43 : i === 3 ? 1.02 : .88} />)}
     <Landscape quality={quality} />
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[22, ground(22, 20) + .06, 20]} scale={[3.7, 1.6, 1]}>
       <circleGeometry args={[1, 28]} /><meshStandardMaterial color="#629b98" roughness={.32} metalness={.08} />
@@ -349,7 +354,7 @@ export default function Woodland({ quality, collected, onLandmark }) {
       {kind === "lab" && <Observatory />}
       {kind === "cabin" && <Cabin color={color} id={id} />}
       {kind === "stone" && <AncientGate />}
-      <Sign label={name} z={kind === "sign" ? 0 : 1.76} y={kind === "sign" ? 1.52 : 1.05} tint={kind === "lab" ? "#87c8bd" : id === "meadow" ? "#d5ba70" : "#c49f64"} marker />
+      <Sign label={name} x={kind === "cabin" ? -.95 : 0} z={kind === "sign" ? 0 : 1.48} y={kind === "sign" ? 1.30 : .94} tint={kind === "lab" ? "#87c8bd" : id === "meadow" ? "#d5ba70" : "#c49f64"} marker />
     </group>)}
     {crystals.map(([x, z], i) => collected.has(i) ? null : <mesh key={i} position={[x, ground(x, z) + .39, z]} scale={[.22, .47, .22]} rotation={[.1, i * .75, .2]}>
       <octahedronGeometry args={[1, 0]} /><meshStandardMaterial color="#9aebc8" emissive="#43ae86" emissiveIntensity={.65} roughness={.24} />

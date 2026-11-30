@@ -14,7 +14,7 @@ const approach = (current, target, amount) => current + (target - current) * amo
 
 export function resetPlayer(game) {
   const [x, z] = game.round ? [14.6, 8.3] : spawn;
-  Object.assign(game.player, { x, z, y: ground(x, z), vx: 0, vz: 0, vy: 0, onGround: true, angle: Math.PI, look: Math.PI, headOffset: 0, engaged: false, basis: 0, speed: 0, gait: 0, time: 0, jumpBuffer: 0, landing: 0, turn: 0, pounceLeft: 0, lunge: 0 });
+  Object.assign(game.player, { x, z, y: ground(x, z), vx: 0, vz: 0, vy: 0, onGround: true, angle: Math.PI, look: Math.PI, headOffset: 0, engaged: false, basis: 0, speed: 0, yawRate: 0, gait: 0, time: 0, jumpBuffer: 0, landing: 0, turn: 0, pounceLeft: 0, lunge: 0 });
   Object.assign(game.view, { yaw: 0, pitch: .24, distance: 5.8, snap: true, manual: 0, orbiting: false });
 }
 
@@ -149,14 +149,31 @@ export function updatePlayer(game, dt) {
       p.y = floor; p.vy = 0; p.onGround = true;
     }
   }
-  p.turn = approach(p.turn, 0, Math.min(1, dt * 7));
   p.speed = Math.hypot(p.vx, p.vz);
-  if (p.speed > .11) {
-    const desired = Math.atan2(p.vx, p.vz);
-    const delta = Math.atan2(Math.sin(desired - p.angle), Math.cos(desired - p.angle));
-    p.turn = approach(p.turn, clamp(delta, -1, 1), Math.min(1, dt * 12));
-    p.angle += delta * (1 - Math.exp(-dt * (p.onGround ? 18 : 12)));
+  if (moving && !boost) {
+    // Use commanded direction through a reversal, where velocity passes through zero.
+    // Remove a blocked axis so the body follows a slide along a wall.
+    const steerX = nextX !== p.x ? 0 : x * cos + z * sin;
+    const steerZ = nextZ !== p.z ? 0 : z * cos - x * sin;
+    if (Math.hypot(steerX, steerZ) > .09) {
+      let delta = angleDelta(Math.atan2(steerX, steerZ), p.angle);
+      if (Math.abs(Math.abs(delta) - Math.PI) < .0001 && p.yawRate) delta = Math.sign(p.yawRate) * Math.abs(delta);
+      const run = clamp((p.speed - 4.25) / 3.45, 0, 1);
+      const response = p.onGround ? 9.2 - 1.6 * run - p.landing : 6.8;
+      // Exact critically damped step on the shortest yaw arc.
+      const decay = Math.exp(-response * dt);
+      const impulse = p.yawRate - response * delta;
+      p.angle += delta * (1 - decay) + impulse * dt * decay;
+      p.yawRate = (p.yawRate - response * impulse * dt) * decay;
+    } else {
+      p.yawRate = 0;
+    }
+  } else {
+    const decay = Math.exp(-22 * dt);
+    if (!boost) p.angle += p.yawRate * (1 - decay) / 22;
+    p.yawRate = boost ? 0 : p.yawRate * decay;
   }
+  p.turn = approach(p.turn, clamp(p.yawRate / 7, -1, 1), -Math.expm1(-dt * 12));
   updateLook(game, dt);
   p.gait += dt * p.speed * (p.speed > 5 ? 2.85 : 3.5);
   if (p.lunge > 0) catchRabbit(game, 1.2);

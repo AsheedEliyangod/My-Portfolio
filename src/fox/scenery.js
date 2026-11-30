@@ -58,7 +58,7 @@ export function tree(species) {
   s.tube([0,0,0], [.04,.84,.02], .052, .019, bark);
   for (let i = 0; i < 4; i++) {
     const a = i * 1.62;
-    s.tube([Math.sin(a)*.115,.009,Math.cos(a)*.115],[0,.14,0],.029,.042,bark,5);
+    s.tube([Math.sin(a)*.092,.009,Math.cos(a)*.092],[0,.14,0],.023,.038,bark,5);
   }
   if (!species) {
     for (let i = 0; i < 6; i++) {

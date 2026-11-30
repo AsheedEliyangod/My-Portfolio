@@ -11,6 +11,7 @@ function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, a
   const target = useRef(new Vector3());
   const cameraFraction = useRef(1);
   const followHeight = useRef(0);
+  const lookAhead = useRef(.78);
   const desired = useRef(new Vector3());
   const aim = useRef(new Vector3());
   const frame = useRef({ elapsed: 0, count: 0, frames: 0, ready: false, dpr: maxDpr, last: {} });
@@ -65,8 +66,9 @@ function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, a
     const x = p.x + dx * factor, z = p.z + dz * factor;
     desired.current.set(x, Math.max(ground(x, z) + .85, height + 1.25 + rise * factor), z);
     const heading = p.engaged ? p.angle : p.look;
-    const lead = .94 + Math.min(p.speed, 7.7) * .10;
-    target.current.set(p.x + Math.sin(heading) * lead, height + .99, p.z + Math.cos(heading) * lead);
+    const lead = Math.min(.78 + .09 * Math.min(p.speed, 7.7), d * factor * .25);
+    lookAhead.current += (lead - lookAhead.current) * (view.snap ? 1 : -Math.expm1(-dt * 7));
+    target.current.set(p.x + Math.sin(heading) * lookAhead.current, height + 1.08, p.z + Math.cos(heading) * lookAhead.current);
     if (!active) target.current.z -= 1.65;
     camera.position.lerp(desired.current, smoothing);
     const actual = camera.position;

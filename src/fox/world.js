@@ -5,7 +5,7 @@ export const meadow = { minX: 11, maxX: 24, minZ: 1, maxZ: 16 };
 export const landmarks = [
   { id: "camp", name: "Home Camp", x: 0, z: 5, kind: "sign" },
   { id: "skills", name: "Skills Forest", x: -16, z: 11, kind: "stone" },
-  { id: "cabin", name: "Explorer’s Cabin", x: -11, z: 0, kind: "cabin", color: "#a87348" },
+  { id: "cabin", name: "Explorer’s Cabin", x: -9.5, z: .65, kind: "cabin", color: "#a87348" },
   { id: "lab", name: "AI Laboratory", x: 5, z: -17, kind: "lab", color: "#517873" },
   { id: "meadow", name: "Rabbit Meadow", x: 14, z: 7, kind: "sign" },
   { id: "ruins", name: "Hidden Ruins", x: 19, z: -15, kind: "stone" },
@@ -18,10 +18,10 @@ export const landmarks = [
 ];
 
 export const trails = [
-  [[0, 21], [0, 10], [1, 5], [0, 0], [-4, -4], [-11, -6], [-23, -6]],
+  [[0, 21], [0, 10], [1, 5], [0, 0], [-4.5, -3.8], [-10.5, -5.85], [-16.3, -6.12], [-23, -5.85]],
   [[-20, -6], [-24, -11], [-24, -15], [-15, -15], [-9, -14], [-4, -10], [3, -13], [5, -14]],
   [[-3, -3], [-8, 3], [-13, 5], [-16, 10]],
-  [[0, 9], [5, 7], [10, 7], [13, 8]],
+  [[0, 9], [4.8, 7.35], [9, 6.85], [13, 8]],
   [[4, -13], [10, -11], [15, -9], [19, -12]],
   [[10, 7], [9, 0], [12, -5], [15, -9]],
 ];
@@ -45,7 +45,8 @@ export function ground(x, z) {
   const ridge = 2.1 * Math.exp(-((x + 13) ** 2 + (z - 14) ** 2) / 150);
   const hill = 2.38 * Math.exp(-((x - 22) ** 2 + (z + 17) ** 2) / 110);
   const hollow = .42 * Math.exp(-((x - 19) ** 2 + (z - 17) ** 2) / 46);
-  return ridge + hill - hollow + .21 * Math.sin(x * .16) * Math.cos(z * .19) + .09 * Math.sin(z * .35);
+  const villageRise = .32 * Math.exp(-((x + 17) ** 2 / 63 + (z + 8) ** 2 / 26));
+  return ridge + hill + villageRise - hollow + .21 * Math.sin(x * .16) * Math.cos(z * .19) + .09 * Math.sin(z * .35);
 }
 
 export function cameraClearance(x, y, z, dx, dy, dz) {

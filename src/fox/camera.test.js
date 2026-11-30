@@ -34,6 +34,35 @@ for (const hz of [30, 60, 120]) {
     assert.ok(Math.abs(game.player.z - z) < .01);
   });
 
+  test(`turns ease into reversals and settle on release at ${hz} Hz`, () => {
+    const game = createGame();
+    game.input.y = -1;
+    advance(game, .3, hz);
+    game.input.x = 1;
+    advance(game, 1, hz);
+    nearHeading(game.player.angle, Math.PI * .75);
+    const initial = game.player.angle;
+    game.input.x = -1;
+    game.input.y = 1;
+    game.input.sprint = true;
+    updatePlayer(game, 1 / hz);
+    assert.ok(Math.abs(angleDelta(game.player.angle, initial)) < 12 * Math.PI / 180);
+    advance(game, .2, hz);
+    const midway = Math.abs(angleDelta(game.player.angle, initial));
+    assert.ok(midway > .65 && midway < 2.3);
+    game.input.jump = true;
+    updatePlayer(game, 1 / hz);
+    assert.equal(game.player.onGround, false);
+    advance(game, .95, hz);
+    assert.equal(game.player.onGround, true);
+    nearHeading(game.player.angle, -Math.PI / 4);
+    game.input.x = game.input.y = 0;
+    advance(game, .4, hz);
+    const stopped = game.player.angle;
+    advance(game, .5, hz);
+    nearHeading(game.player.angle, stopped, .0001);
+  });
+
   test(`manual hold, release and shortest-angle recenter at ${hz} Hz`, () => {
     const game = createGame();
     game.view.orbiting = true;
