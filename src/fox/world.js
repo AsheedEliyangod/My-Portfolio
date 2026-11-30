@@ -1,3 +1,5 @@
+export const foxScale = .68;
+export const foxRadius = .29 * foxScale;
 export const spawn = [0, 10];
 export const bounds = { x: 31, z: 28 };
 export const meadow = { minX: 11, maxX: 24, minZ: 1, maxZ: 16 };
@@ -36,7 +38,7 @@ export const obstacles = landmarks.filter(({ kind }) => kind !== "sign").map(({ 
   kind === "stone" ? [x, z - 0.6, 1.15, 1.05] : [x, z - 0.55, 1.75, 1.6],
 ).concat(grove.map(([x, z]) => [x, z, .27, .27]));
 
-export function blocked(x, z, padding = 0.29) {
+export function blocked(x, z, padding = foxRadius) {
   return Math.abs(x) > bounds.x - padding || Math.abs(z) > bounds.z - padding ||
     obstacles.some(([ox, oz, w, h]) => Math.abs(x - ox) < w + padding && Math.abs(z - oz) < h + padding);
 }

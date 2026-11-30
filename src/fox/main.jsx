@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { archive, email, featured, profiles, skills } from "../data/showcase.js";
 import { clearInput, createGame, keymap, nearestLandmark, orbit, pounce, resetPlayer, startRound } from "./game.js";
 import { crystals, landmarks } from "./world.js";
+import { audioPreferences, saveAudio, woodlandAudio } from "./audio.js";
 import "./fox.css";
 
 const Scene = lazy(() => import("./Scene.jsx"));
@@ -36,10 +37,11 @@ function ProjectContent({ project }) {
     <p>{project.summary}</p>
     {project.image && <img className="fox-project-photo" src={project.image.file} width={project.image.width} height={project.image.height} alt={project.image.alt} loading="lazy" />}
     {project.role && <p>{project.role}</p>}
-    {project.stack && <p className="fox-tags">{project.stack.join(" · ")}</p>}
+    {project.stack && <ul className="fox-tools" aria-label="Project tools">{project.stack.map(tool=><li key={tool}>{tool}</li>)}</ul>}
     <div className="fox-links">
       {project.slug && <a className="fox-primary" href={"/projects/" + project.slug + "/"}>Read case study</a>}
       {project.links?.map(([label, href]) => <a key={href} href={href}>{label}</a>)}
+      <a href="/#portfolio">Quick Portfolio</a>
     </div>
   </>;
 }
@@ -107,7 +109,10 @@ function TouchControls({ game, onInteract, canInteract, round }) {
 }
 
 function App() {
-  const [game] = useState(createGame);
+  const [game] = useState(() => ({ ...createGame(), sound: woodlandAudio() }));
+  const [audio, setAudio] = useState(audioPreferences);
+  useEffect(() => { game.sound.preferences(audio); saveAudio(audio); }, [game, audio]);
+  useEffect(() => () => game.sound.dispose(), [game]);
   const [active, setActive] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(false);
@@ -119,15 +124,17 @@ function App() {
   const [view, setView] = useState({ spot: null, remaining: 0, score: 0, best: game.best, collected: new Set() });
   const pointer = useRef(null);
   const paused = panel !== null || (round && view.finished);
+  useEffect(() => { game.sound.running(active && !hidden && !error); },[game,active,hidden,error]);
   const playable = active && ready && !paused && !error;
   const fail = useCallback(() => { setError(true); clearInput(game.input); }, [game]);
   const onReady = useCallback(() => setReady(true), []);
   const open = useCallback((id) => {
     if (!playable || round || nearestLandmark(game.player) !== id) return;
     clearInput(game.input);
+    game.sound.play("ui");
     setPanel(id);
   }, [game, playable, round]);
-  function close() { clearInput(game.input); setPanel(null); }
+  function close() { game.sound.play("ui"); clearInput(game.input); setPanel(null); }
   function start() {
     startRound(game);
     setView((previous) => ({ ...previous, score: 0, remaining: 60, finished: false }));
@@ -158,6 +165,7 @@ function App() {
       if (event.code === "Escape" && active && !paused) {
         event.preventDefault();
         clearInput(game.input);
+        game.sound.play("ui");
         setPanel("menu");
         return;
       }
@@ -202,12 +210,13 @@ function App() {
     held.x = event.clientX; held.y = event.clientY;
   }
   function dragEnd(event) { if (pointer.current?.id === event.pointerId) { pointer.current = null; game.view.orbiting = false; } }
+  const ahead = landmarks.find(({id}) => id === view.ahead);
   const spot = landmarks.find(({ id }) => id === view.spot);
 
   return <main className="fox-app">
     <div className="fox-stage" onPointerDown={dragStart} onPointerMove={drag} onPointerUp={dragEnd} onPointerLeave={dragEnd}
       onPointerCancel={dragEnd} onLostPointerCapture={dragEnd} onWheel={(event) => {
-        if (playable) game.view.distance = Math.max(4.2, Math.min(10, game.view.distance + Math.sign(event.deltaY) * .45));
+        if (playable) game.view.distance = Math.max(3.45, Math.min(9, game.view.distance + Math.sign(event.deltaY) * .45));
       }}>
       {!error && <SceneBoundary key={attempt} onFailure={fail}><Suspense fallback={null}>
         <Scene game={game} quality={quality} active={active} hidden={hidden} paused={paused} collected={view.collected}
@@ -216,13 +225,13 @@ function App() {
     </div>
     <header className="fox-top">
       <a className="fox-brand" href="/"><span>AE</span> AE Studio</a>
-      <div><a href="/#portfolio">Quick Portfolio</a>{active && <button onClick={() => { clearInput(game.input); setPanel("menu"); }} aria-label="Pause and settings">Menu</button>}</div>
+      <div><a href="/#portfolio">Quick Portfolio</a>{active && <button onClick={() => { game.sound.play("ui"); clearInput(game.input); setPanel("menu"); }} aria-label="Pause and settings">Menu</button>}</div>
     </header>
     {!active && !error && <section className="fox-welcome" aria-labelledby="fox-title">
       <p className="fox-kicker">Asheed Eliyangod · Playable portfolio</p>
       <h1 id="fox-title">Fox Adventure</h1>
       <p>Follow the woodland trails to Asheed Eliyangod’s games, or take a detour through Rabbit Meadow.</p>
-      <div className="fox-links"><button className="fox-primary" disabled={!ready} onClick={(event) => { event.currentTarget.blur(); setActive(true); }}>Start Adventure <span aria-hidden="true">↗</span></button><a href="/#portfolio">Quick Portfolio</a></div>
+      <div className="fox-links"><button className="fox-primary" disabled={!ready} onClick={(event) => { event.currentTarget.blur(); game.sound.start(); setActive(true); }}>Start Adventure <span aria-hidden="true">↗</span></button><a href="/#portfolio">Quick Portfolio</a></div>
       {!ready && <p className="fox-loading" role="status">Loading the woodland…</p>}
     </section>}
     {error && <section className="fox-welcome" role="alert"><h1>The woodland couldn’t load</h1><p>Open the portfolio directly or try starting the 3D scene again.</p><div className="fox-links"><button className="fox-primary" onClick={retry}>Retry loading</button><a href="/#portfolio">Open Quick Portfolio</a></div></section>}
@@ -234,6 +243,7 @@ function App() {
         <div className="fox-score-details"><span key={view.score} className={view.score ? "fox-score-hit" : ""} role="status">{view.score} caught</span><span>Best {view.best}</span></div>
         <button onClick={exit}>Exit challenge</button>
       </section>}
+      {!round && !spot && ahead && !paused && <p className="fox-ahead"><small>Ahead</small> {ahead.name}</p>}
       {!round && spot && !paused && <button className="fox-interact" onClick={interact}><kbd>E</kbd><span>{spot.name}</span></button>}
       {round && !paused && <button className="fox-interact fox-pounce" onClick={interact}><kbd>E</kbd> Pounce</button>}
       {!paused && <p className="fox-hint"><kbd>WASD</kbd> Move <kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump <span>Drag to look</span></p>}
@@ -243,6 +253,10 @@ function App() {
       <label className="fox-quality">Graphics quality <select value={quality} onChange={(event) => setQuality(event.target.value)}>
         <option value="auto">Auto</option><option value="high">High</option><option value="balanced">Balanced</option><option value="low">Low</option>
       </select></label>
+      <fieldset className="fox-audio"><legend>Sound</legend>
+        <label>Master volume <input type="range" min="0" max="100" value={Math.round(audio.volume*100)} onChange={event=>setAudio({...audio,volume:Number(event.target.value)/100})} /><output>{Math.round(audio.volume*100)}%</output></label>
+        <label><input type="checkbox" checked={audio.muted} onChange={event=>setAudio({...audio,muted:event.target.checked})} /> Mute sound</label>
+      </fieldset>
       {view.metrics && <p className="fox-tags">{view.metrics.fps} FPS · {view.metrics.ms} ms/frame · {view.metrics.calls} draw calls · {view.metrics.triangles.toLocaleString()} triangles</p>}
       <p>Drag to orbit and scroll to zoom. While standing, use Q and R to turn the fox’s head. On touch, use the joystick while dragging the woodland with your other hand.</p>
       <p className="fox-tags">Home Camp connects the western cabins, northern laboratory and eastern meadow. Follow the trail signs.</p>

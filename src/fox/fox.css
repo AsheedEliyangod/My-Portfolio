@@ -31,6 +31,16 @@ a:focus-visible, button:focus-visible, select:focus-visible { outline: 2px solid
 .fox-links { display: flex; flex-wrap: wrap; gap: .65rem 1rem; align-items: center; margin-top: .95rem; }
 .fox-primary { display: inline-flex; align-items: center; font-weight: 700; text-decoration: none; background: #f1d294; border-color: #f1d294; color: #263021; }
 .fox-primary:hover { background: #ffe5ac; color: #263021; }
+.fox-ahead {position:absolute;top:4rem;left:50%;transform:translateX(-50%);margin:0;padding:.35rem .8rem;border-radius:1rem;background:#18332fe8;color:#fff4da;font:1.02rem Georgia,serif;pointer-events:none}
+.fox-ahead small {color:#ead39e;font:.7rem system-ui;text-transform:uppercase;letter-spacing:.08em;margin-right:.3rem}
+.fox-audio {border:1px solid #80907a;border-radius:.5rem;margin:1rem 0;padding:.65rem .85rem}
+.fox-audio legend {color:#efdaa8;padding:0 .3rem}
+.fox-audio label {display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.25rem 0}
+.fox-audio input {accent-color:#e2c68a}
+.fox-audio output {font-variant-numeric:tabular-nums}
+.fox-tools {display:flex;flex-wrap:wrap;gap:.4rem;padding:0;list-style:none}
+.fox-tools li {padding:.15rem .55rem;color:#eadfbc;background:#354d41;border-radius:.95rem;font-size:.83rem}
+@media(max-width:680px){.fox-ahead{left:.75rem;transform:none;max-width:calc(100% - 9rem);top:4.5rem}}
 .fox-loading, .fox-tags { font-size: .9rem; color: #dbe6ca; }
 .fox-status, .fox-score, .fox-hint, .fox-interact { position: absolute; background: #23362aee; border: 1px solid #879677; border-radius: .36rem; }
 .fox-status { top: 4.4rem; right: .85rem; display: grid; padding: .42rem .75rem; font-size: .875rem; text-align: end; }

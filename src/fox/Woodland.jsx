@@ -1,4 +1,5 @@
-import { useLoader } from "@react-three/fiber";
+import { Windmill, LanternPool } from "./Atmosphere.jsx";
+import { useFrame, useLoader } from "@react-three/fiber";
 import { TextureLoader, BackSide, RepeatWrapping } from "three";
 import { tree, undergrowth, observatory, gate } from "./scenery.js";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
@@ -90,7 +91,7 @@ function Trail({ points, width }) {
   return <mesh receiveShadow geometry={geometry}><meshStandardMaterial map={brush} vertexColors roughness={1} side={2} transparent depthWrite={false} /></mesh>;
 }
 
-function Batch({ entries, children, painted = false, casts = false, origin = [0, 0, 0] }) {
+function Batch({ entries, children, painted = false, casts = false, breeze, origin = [0, 0, 0] }) {
   const mesh = useRef();
   useLayoutEffect(() => {
     const object = new Object3D();
@@ -109,11 +110,11 @@ function Batch({ entries, children, painted = false, casts = false, origin = [0,
     mesh.current.computeBoundingSphere();
   }, [entries]);
   return <instancedMesh castShadow={casts} receiveShadow ref={mesh} args={[undefined, undefined, entries.length]} position={origin}>
-    {children}<meshLambertMaterial vertexColors={painted} flatShading />
+    {children}<meshLambertMaterial key={breeze ? "wind" : "still"} {...breeze} vertexColors={painted} flatShading />
   </instancedMesh>;
 }
 
-function Landscape({ quality }) {
+function Landscape({ quality, wind }) {
   const batches = useMemo(() => {
     const random = randomSeed(54);
     const trees = [[],[],[]], rocks = [], flowers = [], grass = [], fungi = [], shrubs = [];
@@ -154,19 +155,33 @@ function Landscape({ quality }) {
   }, [quality]);
 
   return <>
-    {batches.trees.map((entries, i) => <PaintedBatch key={i} entries={entries} kind={i} casts />)}
+    {batches.trees.map((entries, i) => <PaintedBatch key={i} entries={entries} kind={i} wind={quality !== "low" ? wind : null} casts />)}
     <Batch entries={batches.shrubs}><icosahedronGeometry args={[1, 0]} /></Batch>
     <Batch entries={batches.rocks}><dodecahedronGeometry args={[1, 0]} /></Batch>
-    <PaintedBatch entries={batches.flowers} kind="flowers" />
-    <PaintedBatch entries={batches.grass} kind="grass" />
+    <PaintedBatch entries={batches.flowers} kind="flowers" wind={quality !== "low" ? wind : null} />
+    <PaintedBatch entries={batches.grass} kind="grass" wind={quality !== "low" ? wind : null} />
     <PaintedBatch entries={batches.fungi} kind="mushroom" />
   </>;
 }
 
-function PaintedBatch({ entries, kind, casts }) {
+function PaintedBatch({ entries, kind, casts, wind }) {
+  const breeze = useMemo(() => {
+    if (!wind) return undefined;
+    const tree = typeof kind === "number";
+    return {
+      customProgramCacheKey: () => "woodland-wind",
+      onBeforeCompile(shader) {
+        shader.uniforms.windTime = wind;
+        shader.uniforms.windBase = {value: tree ? .38 : .018};
+        shader.uniforms.windAmount = {value: tree ? .018 : .16};
+        shader.vertexShader = "uniform float windTime, windBase, windAmount;\n" + shader.vertexShader.replace("#include <begin_vertex>",
+          "#include <begin_vertex>\nvec2 patchPos=instanceMatrix[3].xz; float phase=dot(patchPos,vec2(.47,.31)); float sway=sin(windTime*1.3+phase)+.32*sin(windTime*2.4-phase*.7); transformed.xz+=vec2(1.,.32)*max(0.,position.y-windBase)*windAmount*sway;");
+      }
+    };
+  },[wind,kind]);
   const geometry = useMemo(() => typeof kind === "number" ? tree(kind) : undergrowth(kind), [kind]);
   useEffect(() => () => geometry.dispose(), [geometry]);
-  return <Batch entries={entries} casts={casts} painted><primitive object={geometry} attach="geometry" /></Batch>;
+  return <Batch entries={entries} casts={casts} painted breeze={breeze}><primitive object={geometry} attach="geometry" /></Batch>;
 }
 
 function AncientGate() {
@@ -195,7 +210,37 @@ function Box({ position, size, color, rotation, glow }) {
   </mesh>;
 }
 
-function Cabin({ color, id }) {
+function bakeBoxes(parts) {
+  const vertices = parts.map(([position, size, tint, angle = 0]) => {
+    const box = new BoxGeometry(...size);
+    box.rotateZ(angle);
+    box.translate(...position);
+    const rgb = new Color(tint);
+    const data = new Float32Array(box.attributes.position.count * 3);
+    for (let i = 0; i < data.length; i += 3) rgb.toArray(data, i);
+    box.setAttribute("color", new Float32BufferAttribute(data, 3));
+    return box;
+  });
+  const joined = mergeGeometries(vertices);
+  vertices.forEach((geometry) => geometry.dispose());
+  return joined;
+}
+
+function MillRotor({ moving }) {
+  const geometry = useMemo(() => {
+    const parts = [[[0,0,.16],[.20,.20,.13],"#846245"]];
+    for (let i=0;i<4;i++) {
+      const a=i*Math.PI/2+.42;
+      parts.push([[.42*Math.sin(a),.42*Math.cos(a),0],[.075,.96,.11],"#634634",-a],
+        [[.64*Math.sin(a),.64*Math.cos(a),.08],[.25,.52,.048],"#dfbf87",-a]);
+    }
+    return bakeBoxes(parts);
+  },[]);
+  useEffect(()=>()=>geometry.dispose(),[geometry]);
+  return <Windmill geometry={geometry} moving={moving} />;
+}
+
+function Cabin({ color, id, quality }) {
   const geometry = useMemo(() => {
     const parts = [
       [[0, .13, -.52], [3.22, .26, 2.82], "#858170"],
@@ -245,36 +290,20 @@ function Cabin({ color, id }) {
       parts.push([[1.04,2.14,1.05],[.09,.43,.73],"#594337"],[[1.04,1.86,1.35],[.22,.32,.23],"#ffd585"],
         [[1.04,2.04,1.35],[.30,.09,.30],"#634d3f"]);
     }
-    if (id === "curveshot") {
-      // The mill's sails sit above the approach and stay inside the cabin footprint.
-      for (let i=0; i<4; i++) {
-        const a=i*Math.PI/2+.42;
-        parts.push([[.42*Math.sin(a),2.78+.42*Math.cos(a),1.04],[.075,.96,.11],"#634634",-a],
-          [[.64*Math.sin(a),2.78+.64*Math.cos(a),1.12],[.25,.52,.048],"#d8bc8b",-a]);
-      }
-      parts.push([[0,2.78,1.20],[.20,.20,.13],"#846245"]);
-    } else if (id === "lost-light-1") {
+    if (id === "lost-light-1") {
       parts.push([[.91,3.29,-1.06],[.54,.14,.53],"#483f3c"],
         [[.91,3.55,-1.06],[.29,.40,.30],"#ffd489"],
         [[.91,3.81,-1.06],[.52,.14,.53],"#554542"]);
       for(const offset of [-.19,.19]) parts.push([[.91+offset,3.55,-.88],[.04,.46,.05],"#554542"]);
     }
-    const vertices = parts.map(([position, size, tint, angle = 0]) => {
-      const box = new BoxGeometry(...size);
-      box.rotateZ(angle);
-      box.translate(...position);
-      const rgb = new Color(tint);
-      const data = new Float32Array(box.attributes.position.count * 3);
-      for (let i = 0; i < data.length; i += 3) rgb.toArray(data, i);
-      box.setAttribute("color", new Float32BufferAttribute(data, 3));
-      return box;
-    });
-    const joined = mergeGeometries(vertices);
-    vertices.forEach((geometry) => geometry.dispose());
-    return joined;
+    return bakeBoxes(parts);
   }, [color, id]);
   useEffect(() => () => geometry.dispose(), [geometry]);
-  return <mesh castShadow receiveShadow scale={[1, 1.13, 1]} geometry={geometry}><meshStandardMaterial roughness={.84} vertexColors /></mesh>;
+  return <group scale={[1,1.13,1]}>
+    <mesh castShadow receiveShadow geometry={geometry}><meshStandardMaterial roughness={.84} vertexColors /></mesh>
+    {id === "curveshot" && <MillRotor moving={quality !== "low"} />}
+    {quality !== "low" && (id === "curveshot" || id === "lost-light-1") && <LanternPool />}
+  </group>;
 }
 
 function Sign({ label, x = 0, z = 0, y = 1.22, width = 1.82, tint = "#846648", marker = false }) {
@@ -335,6 +364,8 @@ function Wayfinding() {
 }
 
 export default function Woodland({ quality, collected, onLandmark }) {
+  const wind = useRef({value:0});
+  useFrame((_,dt)=>{if(quality !== "low") wind.current.value += Math.min(.1,dt);});
   return <>
     <color attach="background" args={["#5392ab"]} />
     <fog attach="fog" args={["#aec4bc", 18, 72]} />
@@ -346,13 +377,13 @@ export default function Woodland({ quality, collected, onLandmark }) {
     <Terrain />
     <Wayfinding />
     {trails.map((trail, i) => <Trail key={i} points={trail} width={i === 0 ? 1.43 : i === 3 ? 1.02 : .88} />)}
-    <Landscape quality={quality} />
+    <Landscape quality={quality} wind={wind.current} />
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[22, ground(22, 20) + .06, 20]} scale={[3.7, 1.6, 1]}>
       <circleGeometry args={[1, 28]} /><meshStandardMaterial color="#629b98" roughness={.32} metalness={.08} />
     </mesh>
     {landmarks.map(({ id, x, z, kind, name, color }) => <group key={id} position={[x, ground(x, z), z]} onClick={(event) => { event.stopPropagation(); onLandmark(id); }}>
       {kind === "lab" && <Observatory />}
-      {kind === "cabin" && <Cabin color={color} id={id} />}
+      {kind === "cabin" && <Cabin color={color} id={id} quality={quality} />}
       {kind === "stone" && <AncientGate />}
       <Sign label={name} x={kind === "cabin" ? -.95 : 0} z={kind === "sign" ? 0 : 1.48} y={kind === "sign" ? 1.30 : .94} tint={kind === "lab" ? "#87c8bd" : id === "meadow" ? "#d5ba70" : "#c49f64"} marker />
     </group>)}

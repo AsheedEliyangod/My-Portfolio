@@ -8,4 +8,5 @@ https://creativecommons.org/licenses/by/4.0/
 The distributed GLB is unmodified. The application blends Survey, Walk and Run,
 poses the jumping and pouncing fox, and adds an intentional head turn, eyes, nose and ear markings at runtime.
 
-Woodland, architecture, foliage, sky, rabbits and user interface are created in code for this project.
+Woodland, architecture, foliage, butterflies, particles, sky, rabbits and user interface are created in code for this project.
+All ambience and sound effects are original Web Audio synthesis. No sampled recordings or external audio assets are used.

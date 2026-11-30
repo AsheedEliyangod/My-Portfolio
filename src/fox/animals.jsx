@@ -58,8 +58,10 @@ export function Rabbit({ rabbit }) {
     const drive = Math.min(1,rabbit.speed/3), wave = Math.sin(rabbit.phase);
     node.position.set(rabbit.x,rabbit.y,rabbit.z);
     node.rotation.set(drive*Math.cos(rabbit.phase)*.16,rabbit.angle,0,"YXZ");
-    node.scale.set(1,1+drive*wave*.07,1+drive*wave*.10);
+    const sniff = (1-drive)*Math.sin(rabbit.phase*1.8) * .022;
+    node.scale.set(1-sniff*.3,1+drive*wave*.07+sniff,1+drive*wave*.10);
     ears.current.rotation.set(-.12-drive*.66+.08*Math.sin(rabbit.phase*.55),.15*Math.sin(rabbit.phase*.43),.065*Math.sin(rabbit.phase*.68));
+    paws.current.position.z = drive * (.038 + Math.cos(rabbit.phase) * .075);
     paws.current.rotation.x = drive*wave*.65;
   });
   return <group ref={mesh}>
