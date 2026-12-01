@@ -5,6 +5,7 @@ import { clearInput, createGame, keymap, nearestLandmark, orbit, pounce, resetPl
 import { crystals, landmarks } from "./world.js";
 import { audioPreferences, saveAudio, woodlandAudio } from "./audio.js";
 import TrailMap, {readVisits, saveVisits} from "./TrailMap.jsx";
+import { registerPwa } from "./pwa.js";
 import "./fox.css";
 
 const Scene = lazy(() => import("./Scene.jsx"));
@@ -115,6 +116,14 @@ function App() {
   const [audio, setAudio] = useState(audioPreferences);
   useEffect(() => { game.sound.preferences(audio); saveAudio(audio); }, [game, audio]);
   useEffect(() => () => game.sound.dispose(), [game]);
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [updateWorker, setUpdateWorker] = useState(null);
+  useEffect(() => registerPwa(setUpdateWorker), []);
+  useEffect(() => {
+    function captureInstall(event) { event.preventDefault(); setInstallPrompt(event); }
+    window.addEventListener("beforeinstallprompt", captureInstall);
+    return () => window.removeEventListener("beforeinstallprompt", captureInstall);
+  }, []);
   const [active, setActive] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(false);
@@ -191,6 +200,17 @@ function App() {
     intentionalExit.current = true;
     document.exitFullscreen?.().catch(() => { intentionalExit.current = false; });
     screen.orientation?.unlock?.();
+  }
+  async function installApp() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    await installPrompt.userChoice;
+    setInstallPrompt(null);
+  }
+  function applyUpdate() {
+    if (!updateWorker) return;
+    navigator.serviceWorker.addEventListener("controllerchange", () => window.location.reload(), { once: true });
+    updateWorker.postMessage({ type: "SKIP_WAITING" });
   }
   function start() {
     startRound(game);
@@ -305,7 +325,7 @@ function App() {
       onPointerDown={dragStart} onPointerMove={drag} onPointerUp={dragEnd} onPointerCancel={dragEnd} onLostPointerCapture={dragEnd} />}
     <header className="fox-top">
       <a className="fox-brand" href="/"><span>AE</span> AE Studio</a>
-      <div><a href="/#portfolio">Quick Portfolio</a>{playable && !round && <button aria-pressed={mapOpen} onClick={()=>setMapOpen(!mapOpen)}>Map</button>}{active && <button onClick={() => { game.sound.play("ui"); browse("menu"); }} aria-label="Pause and settings">Menu</button>}</div>
+      <div>{installPrompt && <button onClick={installApp}>Install app</button>}<a href="/#portfolio">Quick Portfolio</a>{playable && !round && <button aria-pressed={mapOpen} onClick={()=>setMapOpen(!mapOpen)}>Map</button>}{active && <button onClick={() => { game.sound.play("ui"); browse("menu"); }} aria-label="Pause and settings">Menu</button>}</div>
     </header>
     {!active && !error && <section className="fox-welcome" aria-labelledby="fox-title">
       <p className="fox-kicker">Asheed Eliyangod · Playable portfolio</p>
@@ -356,6 +376,8 @@ function App() {
         <label><input type="checkbox" checked={audio.muted} onChange={event=>setAudio({...audio,muted:event.target.checked})} /> Mute sound</label>
       </fieldset>
       <label className="fox-quality"><input type="checkbox" checked={diagnostics} onChange={event => setDiagnostics(event.target.checked)} /> Show performance diagnostics</label>
+
+      {updateWorker && <div className="fox-links"><button onClick={applyUpdate}>Update app</button></div>}
 
       <label className="fox-quality">Camera sensitivity <input aria-label="Camera sensitivity" type="range" min="0.45" max="1.65" step="0.05" value={cameraSensitivity} onChange={event => setCameraSensitivity(Number(event.target.value))} /><output>{Math.round(cameraSensitivity * 100)}%</output></label>
 

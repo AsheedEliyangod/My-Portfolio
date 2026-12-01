@@ -161,6 +161,8 @@ export function documentParts(project) {
     head: `<title>${escape(title)}</title>
     <meta name="description" content="${escape(summary)}">
     <meta name="theme-color" content="#101015">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/media/ae-icon.png">
     <link rel="canonical" href="${origin + path}">
     <meta property="og:type" content="${project ? "article" : "website"}">
     <meta property="og:title" content="${escape(title)}">

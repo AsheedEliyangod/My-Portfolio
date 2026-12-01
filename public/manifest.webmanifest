@@ -1,0 +1,15 @@
+{
+  "name": "AE Studio — Fox Adventure",
+  "short_name": "Fox Adventure",
+  "description": "A playable woodland portfolio by AE Studio.",
+  "id": "/explore/",
+  "start_url": "/explore/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#17291f",
+  "theme_color": "#18332f",
+  "icons": [
+    { "src": "/media/ae-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/media/ae-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
