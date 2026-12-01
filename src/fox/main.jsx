@@ -4,6 +4,7 @@ import { archive, email, featured, profiles, skills } from "../data/showcase.js"
 import { clearInput, createGame, keymap, nearestLandmark, orbit, pounce, resetPlayer, startRound } from "./game.js";
 import { crystals, landmarks } from "./world.js";
 import { audioPreferences, saveAudio, woodlandAudio } from "./audio.js";
+import TrailMap, {readVisits, saveVisits} from "./TrailMap.jsx";
 import "./fox.css";
 
 const Scene = lazy(() => import("./Scene.jsx"));
@@ -36,7 +37,8 @@ function ProjectContent({ project }) {
     {project.status && <p>{project.status}</p>}
     <p>{project.summary}</p>
     {project.image && <img className="fox-project-photo" src={project.image.file} width={project.image.width} height={project.image.height} alt={project.image.alt} loading="lazy" />}
-    {project.role && <p>{project.role}</p>}
+    {project.video && <figure className="fox-footage"><video controls playsInline preload="none" poster={project.image.file} src={project.video.file} aria-label={project.video.label}/><figcaption>{project.video.label}</figcaption></figure>}
+    <dl className="fox-study">{[["My contribution",project.role],["Systems",project.systems],["Technical challenge",project.challenge],["Implementation",project.solution],["Testing",project.validation],["Development status",project.outcome]].filter(([,value])=>value).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     {project.stack && <ul className="fox-tools" aria-label="Project tools">{project.stack.map(tool=><li key={tool}>{tool}</li>)}</ul>}
     <div className="fox-links">
       {project.slug && <a className="fox-primary" href={"/projects/" + project.slug + "/"}>Read case study</a>}
@@ -48,13 +50,13 @@ function ProjectContent({ project }) {
 
 function LandmarkContent({ id, onStart, best, collected }) {
   if (id === "camp") return <>
-    <p>I’m Asheed Eliyangod, an independent Unity game developer and the founder of AE Studio.</p>
+    <p className="fox-kicker">About Asheed Eliyangod</p><p>I’m a Unity developer and gameplay programmer. At AE Studio I build C# systems for combat, NPC interactions and progression, then test them in playable Android and WebGL builds.</p>
     <p>Follow the paths to Project Village northwest, Skills Forest west, the AI Laboratory north, or Rabbit Meadow east. Approach a sign and interact to open its panel.</p>
     <div className="fox-links"><a href="/#portfolio">Open Quick Portfolio</a></div>
   </>;
   if (id === "skills") return <dl>{skills.map(([name, description]) => <div key={name}><dt>{name}</dt><dd>{description}</dd></div>)}</dl>;
   if (id === "cabin") return <>
-    <p>Founder &amp; Independent Game Developer at AE Studio since July 2026. I began independent game development in 2025 and participated in Global Game Jam in Kochi.</p>
+    <p className="fox-kicker">Experience</p><dl className="fox-study"><div><dt>AE Studio · July 2026 to present</dt><dd>I develop Unity games from prototype through debugging, playtesting and Android build preparation. I also build local workflows for scene inspection and code review.</dd></div><div><dt>Global Game Jam · Kochi, 2025</dt><dd>I contributed gameplay, level design, debugging and playtesting to a 48-hour team prototype.</dd></div></dl><h3>Contact</h3>
     <p><a href={"mailto:" + email}>{email}</a></p>
     <div className="fox-links"><a className="fox-primary" href="/resume.pdf" download>Download Resume</a>{profiles.map(([name, href]) => <a key={href} href={href}>{name}</a>)}</div>
   </>;
@@ -68,7 +70,7 @@ function LandmarkContent({ id, onStart, best, collected }) {
     <p><strong>{collected.size} / {crystals.length}</strong> discovered</p>
   </>;
   const project = featured.find(({ slug }) => slug === (id === "lab" ? "ae-studio-dev-ai" : id)) ||
-    archive.find(({ name }) => name === archiveMap[id]);
+    archive.find(({ name, slug }) => name === archiveMap[id] || slug === id);
   return project && <ProjectContent project={project} />;
 }
 
@@ -99,8 +101,8 @@ function TouchControls({ game, onInteract, canInteract, round }) {
       <span ref={stick} />
     </div>
     <div className="fox-touch-actions">
-      {canInteract && <button onClick={onInteract}>{round ? "Pounce" : "Interact"}</button>}
-      <button onClick={() => { game.input.jump = true; }}>Jump</button>
+      {canInteract && <button onPointerDown={onInteract} onClick={e=>{if(e.detail===0)onInteract();}}>{round ? "Pounce" : "Interact"}</button>}
+      <button onPointerDown={()=>{game.input.jump=true;}} onClick={e=>{if(e.detail===0)game.input.jump=true;}}>Jump</button>
       <button onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); game.input.sprint = true; }}
         onPointerUp={() => { game.input.sprint = false; }} onLostPointerCapture={() => { game.input.sprint = false; }}
         onPointerCancel={() => { game.input.sprint = false; }}>Sprint</button>
@@ -120,17 +122,27 @@ function App() {
   const [hidden, setHidden] = useState(document.hidden);
   const [quality, setQuality] = useState("auto");
   const [panel, setPanel] = useState(null);
+  const [mapOpen,setMapOpen] = useState(false);
+  const [waypoint,setWaypoint] = useState("");
+  const [visited,setVisited] = useState(readVisits);
   const [round, setRound] = useState(false);
   const [view, setView] = useState({ spot: null, remaining: 0, score: 0, best: game.best, collected: new Set() });
   const pointer = useRef(null);
   const paused = panel !== null || (round && view.finished);
   useEffect(() => { game.sound.running(active && !hidden && !error); },[game,active,hidden,error]);
   const playable = active && ready && !paused && !error;
+  useEffect(()=>{
+    if(active && view.spot && !visited.has(view.spot)) {
+      const next=new Set(visited).add(view.spot);setVisited(next);saveVisits(next);
+    }
+  },[active,view.spot,visited]);
+  function browse(id) {clearInput(game.input);game.view.orbiting=false;pointer.current=null;setPanel(id);}
   const fail = useCallback(() => { setError(true); clearInput(game.input); }, [game]);
   const onReady = useCallback(() => setReady(true), []);
   const open = useCallback((id) => {
     if (!playable || round || nearestLandmark(game.player) !== id) return;
     clearInput(game.input);
+    game.view.orbiting=false;
     game.sound.play("ui");
     setPanel(id);
   }, [game, playable, round]);
@@ -169,6 +181,7 @@ function App() {
         setPanel("menu");
         return;
       }
+      if (event.target instanceof HTMLElement && event.target.closest("select,input,textarea,video")) return;
       if (!playable || !keymap[event.code] || (event.code === "Space" && event.target instanceof HTMLElement && event.target.closest("button, a, input, select"))) return;
       event.preventDefault();
       game.input.keys.add(event.code);
@@ -225,7 +238,7 @@ function App() {
     </div>
     <header className="fox-top">
       <a className="fox-brand" href="/"><span>AE</span> AE Studio</a>
-      <div><a href="/#portfolio">Quick Portfolio</a>{active && <button onClick={() => { game.sound.play("ui"); clearInput(game.input); setPanel("menu"); }} aria-label="Pause and settings">Menu</button>}</div>
+      <div><a href="/#portfolio">Quick Portfolio</a>{playable && !round && <button aria-pressed={mapOpen} onClick={()=>setMapOpen(!mapOpen)}>Map</button>}{active && <button onClick={() => { game.sound.play("ui"); browse("menu"); }} aria-label="Pause and settings">Menu</button>}</div>
     </header>
     {!active && !error && <section className="fox-welcome" aria-labelledby="fox-title">
       <p className="fox-kicker">Asheed Eliyangod · Playable portfolio</p>
@@ -237,6 +250,7 @@ function App() {
     {error && <section className="fox-welcome" role="alert"><h1>The woodland couldn’t load</h1><p>Open the portfolio directly or try starting the 3D scene again.</p><div className="fox-links"><button className="fox-primary" onClick={retry}>Retry loading</button><a href="/#portfolio">Open Quick Portfolio</a></div></section>}
     {active && !error && <>
       <div className="fox-status"><span><i aria-hidden="true">◇</i> Crystals <b>{view.collected.size}/{crystals.length}</b></span>{view.collected.size === crystals.length && <strong>All crystals discovered</strong>}</div>
+      {playable && !round && <TrailMap game={game} visible={mapOpen} visited={visited} waypoint={waypoint} setWaypoint={setWaypoint} />}
       {round && <section className="fox-score" aria-label="Rabbit challenge scoreboard">
         <header><strong>Rabbit Meadow</strong><time dateTime={"PT" + view.remaining + "S"}>{view.remaining}s</time></header>
         <div className="fox-clock" aria-hidden="true"><span style={{ width: (view.remaining / 60 * 100) + "%" }} /></div>
@@ -250,6 +264,7 @@ function App() {
       {!paused && <TouchControls game={game} onInteract={interact} canInteract={round || Boolean(spot)} round={round} />}
     </>}
     {panel === "menu" && <Dialog title="Adventure paused" close={close}>
+      <div className="fox-links"><button onClick={()=>browse("index")}>Portfolio index</button><button onClick={()=>browse("controls")}>Controls guide</button></div>
       <label className="fox-quality">Graphics quality <select value={quality} onChange={(event) => setQuality(event.target.value)}>
         <option value="auto">Auto</option><option value="high">High</option><option value="balanced">Balanced</option><option value="low">Low</option>
       </select></label>
@@ -258,13 +273,22 @@ function App() {
         <label><input type="checkbox" checked={audio.muted} onChange={event=>setAudio({...audio,muted:event.target.checked})} /> Mute sound</label>
       </fieldset>
       {view.metrics && <p className="fox-tags">{view.metrics.fps} FPS · {view.metrics.ms} ms/frame · {view.metrics.calls} draw calls · {view.metrics.triangles.toLocaleString()} triangles</p>}
-      <p>Drag to orbit and scroll to zoom. While standing, use Q and R to turn the fox’s head. On touch, use the joystick while dragging the woodland with your other hand.</p>
+
       <p className="fox-tags">Home Camp connects the western cabins, northern laboratory and eastern meadow. Follow the trail signs.</p>
       <div className="fox-links"><button className="fox-primary" onClick={close}>Resume</button><button onClick={reset}>Reset position</button><button onClick={home}>Return to welcome</button></div>
       <div className="fox-links"><a href="/#portfolio">Quick Portfolio</a><a href="/woodland/CREDITS.txt" target="_blank" rel="noreferrer">Art credits</a></div>
     </Dialog>}
-    {panel && panel !== "menu" && <Dialog title={landmarks.find(({ id }) => id === panel)?.name ?? "Woodland landmark"} close={close}>
+    {panel === "controls" && <Dialog title="Controls guide" close={close}><dl className="fox-study">
+      <div><dt>Keyboard and mouse</dt><dd>WASD or arrows to move, Shift to sprint, Space to jump and E to interact or pounce. Drag to orbit, scroll to zoom, and hold Q or R to turn in place.</dd></div>
+      <div><dt>Touch</dt><dd>Use the stick to set speed and direction. Drag the world with a second finger to look. Hold Sprint or tap Jump, Interact or Pounce.</dd></div>
+      <div><dt>Find a project</dt><dd>Open Map and select a waypoint. Filled markers are visited locations. The portfolio index opens any project immediately.</dd></div>
+      </dl><button onClick={()=>browse("menu")}>Back to menu</button></Dialog>}
+    {panel === "index" && <Dialog title="Portfolio index" close={close}><div className="fox-index">
+      {[["camp","About"],["skills","Technical skills"],["cabin","Experience and contact"],...landmarks.filter(s=>s.kind==="lab" || (s.kind==="cabin" && s.id!=="cabin")).map(s=>[s.id,s.name]),["shadow","SHADOW"],["gravity-garden","Gravity Garden"]].map(([id,name])=><button key={id} onClick={()=>browse(id)}>{name}</button>)}
+      </div><div className="fox-links"><a href="/resume.pdf" download>Download Resume</a><a href="/#portfolio">Quick Portfolio</a></div></Dialog>}
+    {panel && !["menu","controls","index"].includes(panel) && <Dialog key={panel} title={landmarks.find(({ id }) => id === panel)?.name ?? archive.find(p=>p.slug===panel)?.name ?? "Portfolio"} close={close}>
       <LandmarkContent id={panel} onStart={start} best={view.best} collected={view.collected} />
+      <div className="fox-links"><button onClick={()=>browse("index")}>Portfolio index</button>{!round && panel!==view.spot && landmarks.some(s=>s.id===panel) && <button onClick={()=>{setWaypoint(panel);close();}}>Guide me here</button>}</div>
     </Dialog>}
     {round && view.finished && !panel && <Dialog title="Challenge complete" close={exit}>
       <p>You caught {view.score} {view.score === 1 ? "rabbit" : "rabbits"}. Personal best <strong>{view.best}</strong>.</p>

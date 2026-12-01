@@ -14,7 +14,7 @@ const approach = (current, target, amount) => current + (target - current) * amo
 
 export function resetPlayer(game) {
   const [x, z] = game.round ? [14.75, 8] : spawn;
-  Object.assign(game.player, { x, z, y: ground(x, z), vx: 0, vz: 0, vy: 0, onGround: true, angle: Math.PI, look: Math.PI, headOffset: 0, engaged: false, basis: 0, speed: 0, yawRate: 0, gait: 0, time: 0, jumpBuffer: 0, landing: 0, turn: 0, pounceLeft: 0, lunge: 0 });
+  Object.assign(game.player, { x, z, y: ground(x, z), vx: 0, vz: 0, vy: 0, onGround: true, angle: Math.PI, look: Math.PI, headOffset: 0, engaged: false, basis: 0, speed: 0, yawRate: 0, intent: Math.PI, panTime: 0, airTime: 0, airKind: null, pounceScored: false, gait: 0, time: 0, jumpBuffer: 0, landing: 0, turn: 0, pounceLeft: 0, lunge: 0 });
   Object.assign(game.view, { yaw: 0, pitch: .24, distance: 4.85, snap: true, manual: 0, orbiting: false });
 }
 
@@ -86,7 +86,9 @@ export function updateLook(game, dt) {
   const { player: p, view, input } = game;
   if (!view.orbiting) view.manual = Math.max(0, view.manual - dt);
   const pan = Number(input.keys.has("KeyQ")) - Number(input.keys.has("KeyR"));
+  p.panTime = pan && !p.engaged ? p.panTime + dt : 0;
   if (pan && !p.engaged) {
+    if (p.panTime > .48) p.angle += pan * 1.4 * dt;
     p.headOffset = clamp(p.headOffset + pan * 2.3 * dt, -.86, .86);
   } else if (!view.manual && !view.orbiting && p.engaged) {
     p.headOffset *= Math.exp(-dt * 4);
@@ -119,49 +121,16 @@ export function updatePlayer(game, dt) {
   }
   p.engaged = moving;
   const sin = Math.sin(p.basis), cos = Math.cos(p.basis);
-  const travelSpeed = moving ? speed / divisor : 0;
-  const smoothing = 1 - Math.exp(-dt * (p.onGround ? (moving ? 16 : 20) : 6));
+  const wishX = (x*cos + z*sin)/divisor, wishZ = (z*cos - x*sin)/divisor;
   const boost = p.lunge > 0 ? 7.2 : 0;
-  p.vx = approach(p.vx, boost ? Math.sin(p.angle) * boost : (x * cos + z * sin) * travelSpeed, boost ? 1 : smoothing);
-  p.vz = approach(p.vz, boost ? Math.cos(p.angle) * boost : (z * cos - x * sin) * travelSpeed, boost ? 1 : smoothing);
-  p.pounceLeft = Math.max(0, p.pounceLeft - dt);
-  p.lunge = Math.max(0, p.lunge - dt);
-  p.landing = Math.max(0, p.landing - dt * 6);
-  p.jumpBuffer = input.jump ? .13 : Math.max(0, p.jumpBuffer - dt);
-  input.jump = false;
-  if (p.jumpBuffer > 0 && p.onGround) {
-    game.sound?.play("jump");
-    p.vy = 4.9;
-    p.onGround = false;
-    p.jumpBuffer = 0;
-  }
-
-  const nextX = p.x + p.vx * dt;
-  const nextZ = p.z + p.vz * dt;
-  if (!blocked(nextX, p.z)) p.x = nextX;
-  else p.vx = 0;
-  if (!blocked(p.x, nextZ)) p.z = nextZ;
-  else p.vz = 0;
-
-  const floor = ground(p.x, p.z);
-  if (p.onGround) p.y = floor;
-  else {
-    p.vy -= dt * 17.5;
-    p.y += p.vy * dt;
-    if (p.y <= floor) {
-      game.sound?.play("land");
-      p.landing = Math.min(.9, Math.abs(p.vy) / 7);
-      p.y = floor; p.vy = 0; p.onGround = true;
-    }
-  }
-  p.speed = Math.hypot(p.vx, p.vz);
   if (moving && !boost) {
     // Use commanded direction through a reversal, where velocity passes through zero.
     // Remove a blocked axis so the body follows a slide along a wall.
-    const steerX = nextX !== p.x ? 0 : x * cos + z * sin;
-    const steerZ = nextZ !== p.z ? 0 : z * cos - x * sin;
+    const steerX = blocked(p.x + wishX * speed * dt, p.z) ? 0 : wishX;
+    const steerZ = blocked(p.x, p.z + wishZ * speed * dt) ? 0 : wishZ;
     if (Math.hypot(steerX, steerZ) > .09) {
-      let delta = angleDelta(Math.atan2(steerX, steerZ), p.angle);
+      p.intent = Math.atan2(steerX, steerZ);
+      let delta = angleDelta(p.intent, p.angle);
       if (Math.abs(Math.abs(delta) - Math.PI) < .0001 && p.yawRate) delta = Math.sign(p.yawRate) * Math.abs(delta);
       const run = clamp((p.speed - 4.25) / 3.45, 0, 1);
       const response = p.onGround ? 9.2 - 1.6 * run - p.landing : 6.8;
@@ -178,10 +147,53 @@ export function updatePlayer(game, dt) {
     if (!boost) p.angle += p.yawRate * (1 - decay) / 22;
     p.yawRate = boost ? 0 : p.yawRate * decay;
   }
+  // Travel along the turning body. A tight reversal first sheds forward speed,
+  // then accelerates around the arc when the nose faces the new direction.
+  const alignment = Math.cos(angleDelta(p.intent,p.angle));
+  const turnFactor = clamp((alignment + .25) / 1.25, 0, 1);
+  const requested = moving ? speed * Math.min(1,Math.hypot(x,z)) * turnFactor : 0;
+  const rate = requested > p.speed ? (speed > 5 ? 5.4 : 7.8) : (moving ? 10.5 : 8.8);
+  const forwardSpeed = boost || approach(p.speed, requested, -Math.expm1(-rate*dt));
+  const vx = Math.sin(p.angle)*forwardSpeed, vz = Math.cos(p.angle)*forwardSpeed;
+  const steer = p.onGround || boost ? 1 : -Math.expm1(-dt*5);
+  p.vx = approach(p.vx,vx,steer); p.vz = approach(p.vz,vz,steer);
+  p.pounceLeft = Math.max(0, p.pounceLeft - dt);
+  p.lunge = Math.max(0, p.lunge - dt);
+  p.landing = Math.max(0, p.landing - dt * 6);
+  p.jumpBuffer = input.jump ? .13 : Math.max(0, p.jumpBuffer - dt);
+  input.jump = false;
+  if (p.jumpBuffer > 0 && p.onGround) {
+    game.sound?.play("jump");
+    p.airTime = 0; p.airKind = "jump";
+    p.vy = 4.9;
+    p.onGround = false;
+    p.jumpBuffer = 0;
+  }
+
+  const nextX = p.x + p.vx * dt;
+  const nextZ = p.z + p.vz * dt;
+  if (!blocked(nextX, p.z)) p.x = nextX;
+  else p.vx = 0;
+  if (!blocked(p.x, nextZ)) p.z = nextZ;
+  else p.vz = 0;
+
+  const floor = ground(p.x, p.z);
+  if (p.onGround) p.y = floor;
+  else {
+    p.airTime += dt;
+    p.vy -= dt * 17.5;
+    p.y += p.vy * dt;
+    if (p.y <= floor) {
+      game.sound?.play("land");
+      p.landing = Math.min(.9, Math.abs(p.vy) / 7);
+      p.y = floor; p.vy = 0; p.onGround = true;
+    }
+  }
+  p.speed = Math.hypot(p.vx, p.vz);
   p.turn = approach(p.turn, clamp(p.yawRate / 7, -1, 1), -Math.expm1(-dt * 12));
   updateLook(game, dt);
   p.gait += dt * p.speed * (p.speed > 5 ? 2.85 : 3.5);
-  if (p.lunge > 0) catchRabbit(game, 1.2 * foxScale);
+  if (p.lunge > 0 && !p.pounceScored) catchRabbit(game, 1.2 * foxScale);
   p.time += dt;
   if (!Number.isFinite(p.y) || p.y < -5 || Math.abs(p.x) > bounds.x || Math.abs(p.z) > bounds.z) resetPlayer(game);
   crystals.forEach(([cx, cz], index) => {
@@ -232,8 +244,10 @@ export function pounce(game) {
   const { player, round } = game;
   if (!round || round.finished || player.pounceLeft > 0 || !player.onGround) return false;
   game.sound?.play("pounce");
+  player.pounceScored = false;
   player.pounceLeft = .44;
   player.lunge = .18;
+  player.airKind = "pounce"; player.airTime = 0;
   player.vy = 3.1;
   player.onGround = false;
   return catchRabbit(game, 2.25 * foxScale);
@@ -254,7 +268,7 @@ function catchRabbit(game, maxRange) {
   target.sleep = 2.6;
   round.score += 1;
   game.sound?.play("catch");
-  player.lunge = 0;
+  player.pounceScored = true;
   game.feedback = { x: target.x, z: target.z, time: player.time, score: round.score };
   return true;
 }

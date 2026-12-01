@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useLoader } from "@react-three/fiber";
-import { AnimationMixer, CanvasTexture, Vector3, Object3D, Group, Mesh, SphereGeometry, MeshStandardMaterial, BufferGeometry, Float32BufferAttribute, DoubleSide } from "three";
+import { AnimationMixer, CanvasTexture, Quaternion, Vector3, Object3D, Group, Mesh, SphereGeometry, MeshStandardMaterial, BufferGeometry, Float32BufferAttribute, DoubleSide } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
@@ -92,13 +92,18 @@ export default function Fox({ game }) {
       };
     }
     const tail=model.getObjectByName("b_Tail01_012");
-    return { model, mixer, clips, head, face, skin, paw, point:new Vector3(), tail, tailPose:tail.quaternion.clone(), time, neutral: head.quaternion.clone(), yawAxis: new Vector3(-.226, .974, 0).normalize() };
+    const joints = ["b_RightUpperArm_06","b_LeftUpperArm_09","b_LeftLeg01_015","b_RightLeg01_019"].map(name=>{
+      const bone=model.getObjectByName(name);
+      const axis=new Vector3(1,0,0).applyQuaternion(bone.getWorldQuaternion(new Quaternion()).invert());
+      return {bone,axis,base:bone.quaternion.clone()};
+    });
+    return { model, mixer, clips, head, face, skin, paw, joints, point:new Vector3(), tail, tailPose:tail.quaternion.clone(), time, neutral: head.quaternion.clone(), yawAxis: new Vector3(-.226, .974, 0).normalize() };
   }, [source]);
   const shade = useMemo(footprint, []);
   const shadow = useRef(), pads = useRef(), root = useRef();
   const pad = useMemo(() => new Object3D(), []);
   const elapsed = useRef(game.player.time), pitch = useRef(0);
-  const weights = useRef({ idle: 1, run: 0 });
+  const weights = useRef({ idle: 1, run: 0, roll: 0, lift: 0, glance: 0, alert: 0 });
   useEffect(() => () => { rig.skin.material.dispose(); rig.mixer.stopAllAction(); rig.mixer.uncacheRoot(rig.model); shade.dispose();
     const meshes = rig.face.children;
     new Set(meshes.map(m => m.geometry)).forEach(g => g.dispose());
@@ -107,7 +112,8 @@ export default function Fox({ game }) {
     const p = game.player;
     const dt = Math.min(.1, delta);
     const motion = Math.min(1, p.speed / 1.7);
-    const run = Math.max(0, Math.min(1, (p.speed - 2.7) / 2.8));
+    const fraction = Math.max(0, Math.min(1, (p.speed - 2.45) / 3.35));
+    const run = fraction*fraction*(3-2*fraction);
     const air = !p.onGround;
     const simulationDt = Math.max(0, Math.min(.14, p.time - elapsed.current));
     const blend = -Math.expm1(-simulationDt * 14);
@@ -120,17 +126,33 @@ export default function Fox({ game }) {
     // Planted-paw displacement measured from the two clips at the reduced scale.
     rig.clips.Walk.timeScale = Math.min(3,Math.max(.45,p.speed / 1.50));
     rig.clips.Run.timeScale = air ? .18 : Math.max(.6,p.speed / 2.82);
-    if (air && !root.current.userData.airborne) rig.clips.Run.time = rig.clips.Run.getClip().duration * (p.lunge ? .19 : .47);
-    root.current.userData.airborne = air;
+    const pouncing = p.airKind === "pounce";
+    const launch = air ? Math.exp(-p.airTime*8) : 0;
+    const reach = air ? Math.min(1,p.airTime*9) : 0;
+    for (const {bone,base} of rig.joints) bone.quaternion.copy(base);
     rig.time.value = p.time;
     rig.tail.quaternion.copy(rig.tailPose);
     rig.head.quaternion.copy(rig.neutral);
     rig.mixer.update(simulationDt);
     elapsed.current = p.time;
+    rig.joints.forEach(({bone,axis,base},i)=>{
+      base.copy(bone.quaternion);
+      const front=i<2;
+      const swing = front ? .20*launch - reach*(pouncing ? .46 : .23) + .10*p.landing :
+        -.25*launch + reach*(pouncing ? .31 : .17) - .16*p.landing;
+      bone.rotateOnAxis(axis,swing);
+    });
     rig.tailPose.copy(rig.tail.quaternion);
+    rig.tail.rotateZ((pouncing ? .12 : .075)*reach - .045*p.landing);
     rig.tail.rotateY(.046*Math.sin(p.time*2.2)-p.turn*.095);
     rig.neutral.copy(rig.head.quaternion);
-    rig.head.rotateOnAxis(rig.yawAxis, angleDelta(p.look, p.angle) * .82);
+    const alert = !p.engaged && game.rabbits.some(r=>r.sleep<=0 && (r.x-p.x)**2+(r.z-p.z)**2<16);
+    w.alert += ((alert ? 1 : 0)-w.alert)*-Math.expm1(-simulationDt*4);
+    const intended = p.engaged ? Math.max(-.48,Math.min(.48,angleDelta(p.intent,p.angle))) : angleDelta(p.look,p.angle);
+    w.glance += (intended-w.glance)*-Math.expm1(-simulationDt*12);
+    const breathing = w.idle * Math.sin(p.time*2.05);
+    rig.head.rotateOnAxis(rig.yawAxis, w.glance*.78 + w.idle*.032*Math.sin(p.time*.83));
+    rig.head.rotateZ(.011*breathing - .055*w.alert);
     const sin = Math.sin(p.angle), cos = Math.cos(p.angle);
     const halfStride = .51;
     const fore = ground(p.x + sin * halfStride, p.z + cos * halfStride);
@@ -138,8 +160,9 @@ export default function Fox({ game }) {
     const slope = -Math.atan2(fore - aft, halfStride * 2);
     const crossSlope = Math.atan2(ground(p.x + cos * .25,p.z - sin * .25) - ground(p.x - cos * .25,p.z + sin * .25), .5);
     pitch.current += ((air ? -p.vy * .056 : slope) - pitch.current) * -Math.expm1(-dt * 13);
-    root.current.position.set(p.x, p.y + .003 - p.landing * .012, p.z);
-    root.current.rotation.set(pitch.current, p.angle, (air ? 0 : crossSlope) - p.turn * .083, "YXZ");
+    w.roll += ((air ? 0 : crossSlope) - p.turn*(.035+.065*run) - w.roll)*-Math.expm1(-dt*12);
+    root.current.position.set(p.x, p.y + .003 - p.landing*.020, p.z);
+    root.current.rotation.set(pitch.current + launch*.045 + p.landing*.048, p.angle, w.roll, "YXZ");
     if (!air) {
       root.current.updateMatrixWorld(true);
       let lift=-Infinity;
@@ -157,9 +180,12 @@ export default function Fox({ game }) {
         pads.current.setMatrixAt(foot++,pad.matrix);
       }
       // Retain the suspended phase of a bound. Correct only contact penetration.
-      root.current.position.y += Math.min(.065,Math.max(0,lift));
+      const support = Math.min(.065,Math.max(0,lift));
+      w.lift = Math.max(support,w.lift*Math.exp(-dt*18));
+      root.current.position.y += w.lift;
       pads.current.instanceMatrix.needsUpdate=true;
     }
+    if (air) w.lift=0;
     pads.current.visible=!air;
     const floor = ground(p.x, p.z);
     shadow.current.position.set(p.x, floor + .046, p.z);

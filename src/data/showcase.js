@@ -19,8 +19,11 @@ export const featured = [
     systems: "The public project documents variable-height jumping, lantern toggling, normal and strong light modes, energy management, and light interactions that reveal hidden elements or repel shadow creatures.",
     challenge: "Light needs to matter in combat and exploration while preserving a useful trade-off between normal and strong modes. The lantern uses separate intensity and energy settings for each mode.",
     validation: "A useful playtest starts in Forest_01: toggle the lantern, compare the energy drain of each light mode, then repeat the encounter with a pursuing enemy to observe its response to strong light.",
-    outcome: "The public Unity project includes player combat, NPC dialogue, ability upgrades, XP and persistence, trial gates, and mobile controls for jumping, attacking, and using the lantern. The source includes an Android build profile. Expanded progression and encounters, including bosses, remain in development.",
+    outcome: "The 11-scene Android build integrates combat, quests, dialogue, equipment, progression and saves. I prepared an ARM64 IL2CPP Android App Bundle targeting API 36 and validated a signed local QA build.",
     links: [["View source on GitHub", github + "/LOST-LIGHT"]],
+    image: {file:"/media/lost-light-lantern.jpg",alt:"LOST LIGHT 1 forest lantern encounter on Android",width:1280,height:720},
+    video: {file:"/media/lost-light-gameplay.mp4", label:"Forest sword and lantern gameplay · 12 seconds"},
+    solution: "Normal and strong light modes use different energy costs. Playtesting informed revisions to boss telegraphs, traversal and reward balance.",
     theme: "ember",
   },
   {
@@ -35,6 +38,7 @@ export const featured = [
     challenge: "A compile-clean Unity edit can still change scene or gameplay behavior. Scene inspection and approval precede functional verification in Play mode.",
     validation: "A typical task begins by recording the current scene behavior and defining an observable acceptance criterion. After reviewing the proposed edit, I check Unity compilation, exercise the affected gameplay path, and compare the result with the criterion.",
     outcome: "Compilation and play-mode checks give each proposed change a concrete review step. The assistant is used locally.",
+    solution: "I separated scene inspection from model review. The review-saved command reuses a verified Gravity Garden scene report and sends a smaller excerpt that fits the local model’s context window.",
     theme: "violet",
   },
   {
@@ -48,7 +52,8 @@ export const featured = [
     systems: "The source documentation describes movement, jumping, dodging, sword draw, attack and block inputs, enemy AI, and NPC interactions. Combat, inventory, and quests are still being iterated.",
     challenge: "Movement, combat, and NPC interactions share the same third-person scene and must remain usable as systems are iterated together.",
     validation: "The documented controls support manual checks for movement, dodge direction, and combat input. An integration check can follow the player from village traversal into NPC dialogue and then back into movement.",
-    outcome: "The project documents a village environment, character controller, and NPC system. Combat, inventory, quests, and story are ongoing.",
+    outcome: "I implemented NPC interactions, inventory, party management, quests and progression. A dedicated combat testing area exercises the enemy AI while the RPG remains in development.",
+    solution: "I built a combat testing area to exercise enemy AI separately from village traversal and dialogue.",
     links: [["View source on GitHub", github + "/Mythora-Legends"]],
     theme: "forest",
   },
@@ -64,6 +69,7 @@ export const featured = [
     challenge: "Shot power has to remain readable as players drag across different screens. The game maps drag distance to launch force and leaves the resulting roll to Unity Physics.",
     validation: "The project documentation describes tuning shot power and Rigidbody settings, then checking touch behavior across Android screen sizes. A shot regression check can vary drag distance and direction while watching launch, collision, and hole detection.",
     outcome: "The repository documents the Android build and includes gameplay captures.",
+    solution: "I map the drag vector to shot direction and force, use a trigger for goal detection, and reset out-of-bounds shots.",
     image: { file: "/media/curveshot.jpg", alt: "CurveShot gameplay showing a low-poly mini-golf course", width: 1280, height: 576 },
     links: [["View source on GitHub", github + "/CurveShot"], ["Watch gameplay", "https://drive.google.com/file/d/1lc8FCdkJ8EAFvA9BaG4q9Md5GiZBenBk/view?usp=sharing"]],
     theme: "forest",
@@ -73,8 +79,10 @@ export const featured = [
 export const archive = [
   { name: "Unity Slot Game Assignment", type: "Unity · WebGL", summary: "Reel animation, randomized outcomes, coin accounting, and result feedback in a browser build.", links: [["Play WebGL build", "https://asheedeliyangod.github.io/Unity-Slot-Game-Assignment/"], ["Source", github + "/Unity-Slot-Game-Assignment"]] },
   { name: "Dexhigh Dragon Battle", type: "Unity · Technical assessment", summary: "A 2.5D combat scene with range-based enemy decisions, ability cooldowns, and a win-to-restart flow.", links: [["Source and gameplay details", github + "/Dexhigh-DragonBattle"]] },
-  { name: "Global Game Jam · Kochi", type: "Unity · Game jam · 2025", summary: "Designed levels and mechanics for a Unity prototype submitted during a 48-hour jam." },
-  { name: "GLITCH", type: "Unreal Engine 5 · Prototype", summary: "An atmospheric prototype exploring interaction, scene flow, and player feedback." },
+  { slug:"global-game-jam", name:"Global Game Jam · Kochi", type:"Team game jam · 2025", status:"48-hour jam submission", stack:["Unity","Level design","Playtesting"], summary:"A playable team prototype developed for the Kochi jam.", role:"I contributed gameplay mechanics and level layouts, debugged the prototype and playtested the team’s submission.", challenge:"The team had 48 hours to deliver a playable game.", solution:"We prioritized the core gameplay loop and tested it throughout the jam." },
+  { slug:"glitch", name:"GLITCH", type:"Unreal Engine prototype", status:"PC prototype", stack:["Unreal Engine 5","Blueprints","UMG"], summary:"An atmospheric prototype exploring player interaction, progression and readable feedback.", role:"I developed Blueprint gameplay and progression, iterated on level layouts, and implemented menus, HUD and player feedback with UMG.", challenge:"Level pacing and challenge needed repeated tuning.", solution:"I tested multiple layouts and adjusted them through repeated playtesting." },
+  { slug:"shadow", name:"SHADOW", type:"Local assistant", status:"Android development prototype", stack:["Android","Voice interaction","Local models"], summary:"An AE Studio personal assistant with a voice service and an on-screen control.", systems:"The Android prototype can remember the recently requested app and inspect the visible screen on request.", challenge:"Conversation and voice controls need to remain available as the user moves between apps.", solution:"A background voice service and floating control carry the interaction across app changes." },
+  { slug:"gravity-garden", name:"Gravity Garden", type:"Unity workflow sandbox", status:"Internal test scene", stack:["Unity","Unity MCP","Scene inspection"], summary:"A small Unity sandbox used to test read-only scene inspection for AE Studio Dev AI.", systems:"The Level_01 scene and its hierarchy provide a repeatable input for inspection.", challenge:"An assistant can receive a valid hierarchy from the wrong Unity project or scene.", solution:"The workflow checks project identity and active scene before saving a report for local review." },
   { name: "Isometric Temple Prototype", type: "Three.js · Browser prototype", summary: "An exploration of temple composition, isometric camera readability, and player navigation.", links: [["Open on itch.io", "https://asheedeliyangod.itch.io/isometric-temple"], ["Source", github + "/isometric-temple-game-design"]] },
   { name: "Playable 3D Portfolio", type: "Three.js · React", summary: "Explore a woodland as a fox in the latest browser-based portfolio game. The original sail-and-walk prototype is preserved in the source repository.", links: [["Play Fox Adventure", "/explore/"], ["Original source", github + "/My-Portfolio"]] },
   { name: "Astrocade Game Project", type: "2D gameplay experiment", summary: "Player mechanics and animation in a stylized 2D prototype." },
@@ -83,8 +91,8 @@ export const archive = [
 ];
 
 export const skills = [
-  ["Game development", "Unity 6, C#, 2D and 3D gameplay, physics, player input, enemy AI, combat, NPC interactions, UI, level design, and Android."],
+  ["Gameplay programming", "Unity 6 and C# for player controllers, Rigidbody physics, combat, enemy AI, NPC interactions, equipment, quests and save systems."],
   ["AI-assisted development", "Unity MCP, Ollama, local language models, Codex, scoped technical instructions, AI-generated code review, and validation workflows."],
-  ["Testing and quality assurance", "Gameplay testing, bug reproduction, debugging, regression checks, acceptance criteria, build validation, and mobile performance tuning."],
+  ["Debugging and technical testing", "I reproduce gameplay issues in repeatable scenes, vary one input at a time, and verify fixes in Play mode and Android builds."],
   ["Tools and platforms", "Git, GitHub, URP, Android, and WebGL in project work. Familiarity with Unreal Engine, Godot, Blender, and Figma."],
 ];

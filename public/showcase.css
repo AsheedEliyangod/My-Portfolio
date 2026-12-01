@@ -1,3 +1,4 @@
+.case-media video {display:block;width:100%;height:auto;border-radius:inherit}
 :root {
   color-scheme: dark;
   --bg: #101015;

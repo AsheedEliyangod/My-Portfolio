@@ -1,68 +1,64 @@
 ASHEED ELIYANGOD
-Game Developer | UI/UX Designer | 3D & Interactive Experience Creator
-
-GitHub  : github.com/AsheedEliyangod
-itch.io : asheedeliyangod.itch.io
-LinkedIn: https://www.linkedin.com/in/asheed-eliyangod-79802b350/
-Email   : asheedeliyangod@gmail.com
-Portfolio: https://asheed-eliyangod.vercel.app/
-
-────────────────────────────────────────
-ABOUT
-────────────────────────────────────────
-Passionate game developer and UI/UX designer focused on creating immersive
-interactive experiences, modern interfaces, and visually engaging digital
-products. Working with Unity, web technologies, 3D workflows, and creative
-development tools to build projects that combine performance, creativity,
-and user experience.
-
-────────────────────────────────────────
+UNITY DEVELOPER | GAMEPLAY PROGRAMMER
+asheedeliyangod@gmail.com | linkedin.com/in/asheed-eliyangod-79802b350
+github.com/AsheedEliyangod | asheedeliyangod.vercel.app | asheedeliyangod.itch.io
+PROFESSIONAL SUMMARY
+Independent Unity developer and AE Studio founder with hands-on experience building 2D and 3D games using Unity 6
+and C#. Develops gameplay systems, combat, enemy AI, UI, progression and physics-based mechanics for Android and
+WebGL. Experienced in debugging, playtesting, version control and AI-assisted development workflows, with a focus
+on delivering playable, maintainable games.
 TECHNICAL SKILLS
-────────────────────────────────────────
-Unity Engine · C# · UI/UX Design · Game Design · HTML · CSS · JavaScript
-Responsive Web Design · 3D Modeling Workflow · Blender · GitHub
-Interactive Web Experiences · AI Tools for Development
-Game Optimization · Unreal Engine Basics
+Languages: C#; additional exposure to C++, GDScript
+Engines & tools: Unity 6, URP, Cinemachine, Git, GitHub, Unity MCP, Android, WebGL
+Gameplay: Player controllers, physics, combat, enemy AI, NPC interaction, quests, inventory, progression, UI
+programming, level design
+Development: Prototyping, debugging, playtesting, performance tuning, build validation, AI-assisted coding and
+automation
+INDEPENDENT DEVELOPMENT EXPERIENCE
+Founder & Independent Game Developer | AE Studio
+July 2026 – Present
+• Develop and iterate on Unity game projects, from gameplay prototyping and system implementation to Android
+build preparation and quality assurance.
+• Develop local AI-assisted Unity workflows using Ollama and Model Context Protocol (MCP) for scene inspection,
+coding tasks and compile validation.
+LOST LIGHT 1 | Flagship 2D fantasy RPG
+Unity 6 | C# | Android | Independent development
+• Developed interconnected combat, quest, NPC dialogue, equipment, progression and save systems across an 11-
+scene Android build.
+• Iterated on boss attack telegraphs, projectile mechanics, platform traversal, visual effects and reward balancing
+through playtesting.
+• Prepared an ARM64 IL2CPP Android App Bundle targeting API 36 and validated a signed local QA build.
 
-────────────────────────────────────────
-TOOLS & SOFTWARE
-────────────────────────────────────────
-Unity · Blender · VS Code · Figma · GitHub · Mixamo · Canva
-Adobe Photoshop · Vercel
-
-────────────────────────────────────────
-PROJECTS
-────────────────────────────────────────
-Interactive Ship Exploration Experience
-  A cinematic interactive web experience — keyboard & joystick ship controls,
-  real-time ocean, dynamic environment.
-  Tech: Three.js · WebGL · JavaScript · 3D Assets
-
-Astrocade Game Project
-  Stylized 2D game with gameplay systems, smooth animations, interactive
-  player mechanics.
-  Tech: HTML5 · JavaScript · Game Logic Systems
-  Play: asheedeliyangod.itch.io
-
-UI/UX Newspaper Website Concept
-  Modern newspaper redesign — readability, responsive layouts, UX.
-  Tech: UI/UX · Responsive Design · Frontend Development
-
-3D Character & Environment Experiments
-  Realistic 3D character concepts, environment composition, animation
-  pipelines, game-ready assets.
-  Tech: Blender · Mixamo · 3D Workflow
-
-────────────────────────────────────────
-CERTIFICATIONS
-────────────────────────────────────────
-UI/UX Mastery Workshop — Webeaz Technologies Pvt. Ltd. (2023)
-
-────────────────────────────────────────
-ACTIVITIES
-────────────────────────────────────────
-· Participated in Global Game Jam events
-· Organized gaming & esports events
-· Built interactive web and game experiences
-· Exploring AI-assisted game development workflows
-· Active open-source contributor on GitHub
+SELECTED PROJECTS
+CurveShot
+Unity 6 | C# | 3D physics | Android
+• Built drag-based projectile aiming with direction and power control, Rigidbody physics, collisions, goal detection and
+out-of-bounds resets.
+• Implemented camera follow, particle feedback and success UI; tuned gameplay response and configured Android
+deployment.
+Mythora Legends
+Unity 6 | C# | URP | Cinemachine | 3D RPG | In development
+• Implemented third-person movement, NPC interaction, inventory, party management, quests and progression
+systems.
+• Built a combat testing area with enemy AI; used Git and GitHub for iterative development, debugging and
+performance tuning.
+Unity Slot Game Assignment
+Unity 6 | C# | 2D | WebGL
+• Built a playable three-reel game with randomized outcomes, win evaluation, reward logic, coin management and
+animated UI feedback.
+• Tested and deployed the game as a browser-playable WebGL application.
+Global Game Jam Project
+48-hour team game jam | 2025
+• Collaborated on a playable game prototype within 48 hours, contributing to gameplay development, debugging and
+playtesting.
+Additional prototypes
+Unreal Engine 5 | Blueprints | Three.js
+• GLITCH: Developed and refined interactive gameplay, UI, progression and level layouts using Blueprint visual
+scripting.
+• Isometric Temple: Built a browser-based interactive prototype with narrative progression and player interaction.
+EDUCATION
+Bachelor of Computer Science | University of Calicut
+Expected graduation: 2026
+ADDITIONAL TECHNICAL LEARNING
+Multiplayer networking, shader programming, unit testing, continuous integration, VR/AR and advanced Unity
+optimization. Additional exposure to Godot, Blender and Figma.

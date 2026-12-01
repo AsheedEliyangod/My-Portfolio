@@ -21,7 +21,7 @@ function media(project) {
     const { file, alt, width, height } = project.image;
     return `<img src="${escape(file)}" alt="${escape(alt)}" width="${width}" height="${height}" loading="lazy" decoding="async">`;
   }
-  return `<div class="project-reel ${project.theme}"><span>${escape(project.type)}</span><strong>${escape(project.name)}</strong><span>Project media pending</span></div>`;
+  return `<div class="project-reel ${project.theme}"><span>${escape(project.type)}</span><strong>${escape(project.name)}</strong><span>${escape(project.stack.slice(0,2).join(" · "))}</span></div>`;
 }
 
 function navigation() {
@@ -74,13 +74,13 @@ function home() {
       </div>
     </section>
 
-    <section class="section wrap split portfolio-intro" id="portfolio" aria-labelledby="about-title"><div><p class="eyebrow">Quick Portfolio</p><h2 id="about-title">About me</h2></div><div><p class="lede">I’m Asheed Eliyangod, an independent Unity developer and founder of AE Studio. I build gameplay systems in C# and use AI-assisted workflows to prototype, debug, and validate changes.</p><div class="actions"><a class="text-link" href="#projects">Projects</a><a class="text-link" href="#skills">Skills</a><a class="text-link" href="#experience">Experience</a><a class="text-link" href="#evaluation">AI-assisted development</a><a class="text-link" href="#contact">Contact and resume</a></div></div></section>
+    <section class="section wrap split portfolio-intro" id="portfolio" aria-labelledby="about-title"><div><p class="eyebrow">Quick Portfolio</p><h2 id="about-title">About me</h2></div><div><p class="lede">I’m Asheed Eliyangod, an independent Unity developer and founder of AE Studio. My C# work ranges from lantern-driven combat in LOST LIGHT 1 to Rigidbody shot control in CurveShot. I use local AI tools to inspect Unity scenes, then test changes in Play mode and on Android.</p><div class="actions"><a class="text-link" href="#projects">Projects</a><a class="text-link" href="#skills">Skills</a><a class="text-link" href="#experience">Experience</a><a class="text-link" href="#evaluation">AI-assisted development</a><a class="text-link" href="#contact">Contact and resume</a></div></div></section>
 
     <section class="section wrap" id="projects" aria-labelledby="projects-title">
       <div class="section-head"><div><p class="eyebrow">Portfolio</p><h2 id="projects-title">Selected projects</h2></div><p>Unity gameplay, mobile development, and local AI tooling.</p></div>
       <div class="project-grid">${featured.map(projectCard).join("")}</div>
       <h3 class="subhead">More projects</h3>
-      <div class="archive">${archive.map(({ name, type, summary, links: items }) => `<article class="archive-row"><div><p class="eyebrow">${escape(type)}</p><h4>${escape(name)}</h4></div><p>${escape(summary)}</p><div class="archive-links">${links(items, "text-link")}</div></article>`).join("")}</div>
+      <div class="archive">${archive.map(({ name, slug, type, summary, links: items }) => `<article class="archive-row"><div><p class="eyebrow">${escape(type)}</p><h4>${escape(name)}</h4></div><p>${escape(summary)}</p><div class="archive-links">${slug ? links([["Project notes","/projects/"+slug+"/"]],"text-link") : ""}${links(items, "text-link")}</div></article>`).join("")}</div>
     </section>
 
     <section class="band" id="skills" aria-labelledby="skills-title">
@@ -91,8 +91,8 @@ function home() {
     <section class="section wrap split" id="experience" aria-labelledby="experience-title">
       <div><p class="eyebrow">Experience</p><h2 id="experience-title">Independent<br> development</h2></div>
       <div class="timeline">
-        <article><p class="eyebrow">July 2026 – Present</p><h3>Founder &amp; Independent Game Developer</h3><p class="status">AE Studio</p><p>I lead development of LOST LIGHT 1, from gameplay design and C# implementation to debugging, playtesting, and Android release preparation. I also use AI-assisted workflows to inspect scenes and review proposed changes in Unity.</p></article>
-        <article><p class="eyebrow">2025</p><h3>Independent game development &amp; Global Game Jam</h3><p>Prototyped game mechanics and participated in Global Game Jam, iterating on playable ideas within a short development cycle.</p></article>
+        <article><p class="eyebrow">July 2026 – Present</p><h3>Founder &amp; Independent Game Developer</h3><p class="status">AE Studio</p><p>I developed combat, quests, equipment and saves across the 11-scene LOST LIGHT 1 Android build. I prepared an ARM64 IL2CPP App Bundle and validated a signed local QA build. My local Unity tools support scene inspection and compile checks.</p></article>
+        <article><p class="eyebrow">2025</p><h3>Independent game development &amp; Global Game Jam</h3><p>At the Kochi Global Game Jam, I contributed level design, gameplay, debugging and playtesting to a 48-hour team submission.</p></article>
       </div>
     </section>
 
@@ -108,7 +108,7 @@ function home() {
       <p class="eyebrow">Contact</p><h2 id="contact-title">Let’s talk gameplay.</h2>
       <p class="lede">For Unity, gameplay programming, game QA, and game development AI evaluation opportunities.</p>
       <div class="actions"><a class="button primary" href="mailto:${email}">Email me</a><a class="button" href="/resume.pdf" download>Download Resume</a></div>
-      <a class="email" href="mailto:${email}">${email}</a>
+      <a class="email" href="mailto:${email}">${email}</a><p><a class="text-link" href="/resume.txt">Read the résumé as plain text</a></p>
       <div class="socials">${links(profiles, "text-link")}</div>
     </section>
   </main>`;
@@ -119,6 +119,7 @@ function caseStudy(project) {
     ["My role", project.role],
     ["Gameplay and technical systems", project.systems],
     ["Technical challenge", project.challenge],
+    ["Implementation", project.solution],
     ["Debugging and testing", project.validation],
     ["Outcome and status", project.outcome],
   ].filter(([, value]) => value);
@@ -132,7 +133,8 @@ function caseStudy(project) {
       ${tags(project.stack)}
       ${project.links?.length ? `<div class="actions">${links(project.links, "button")}</div>` : ""}
     </header>
-    <figure class="case-media">${media(project)}${project.image ? `<figcaption>${escape(project.name)} gameplay capture</figcaption>` : ""}</figure>
+    ${project.image ? `<figure class="case-media">${media(project)}${project.image ? `<figcaption>${escape(project.name)} gameplay capture</figcaption>` : ""}</figure>` : ""}
+    ${project.video ? `<figure class="case-media"><video controls playsinline preload="none" poster="${escape(project.image.file)}" src="${escape(project.video.file)}" aria-label="${escape(project.video.label)}"></video><figcaption>${escape(project.video.label)}</figcaption></figure>` : ""}
     <div class="case-details">${details.map(([heading, value]) => `<section><h2>${escape(heading)}</h2><p>${escape(value)}</p></section>`).join("")}</div>
   </main>`;
 }
@@ -174,7 +176,7 @@ export function documentParts(project) {
   };
 }
 
-export const pages = new Map([["/", undefined], ...featured.map((project) => [projectPath(project), project])]);
+export const pages = new Map([["/", undefined], ...[...featured,...archive.filter(project=>project.slug)].map((project) => [projectPath(project), project])]);
 
 export function render(template, project) {
   const { head, body } = documentParts(project);

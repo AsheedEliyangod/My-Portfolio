@@ -21,6 +21,7 @@ const mime = {
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".pdf": "application/pdf",
+  ".mp4": "video/mp4",
   ".glb": "model/gltf-binary",
 };
 
