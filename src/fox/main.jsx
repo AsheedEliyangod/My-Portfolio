@@ -127,6 +127,9 @@ function App() {
   const [portrait, setPortrait] = useState(() => window.matchMedia("(orientation: portrait)").matches);
   const [fullscreen, setFullscreen] = useState(() => Boolean(document.fullscreenElement));
   const [mobilePaused, setMobilePaused] = useState(false);
+  const [cameraSensitivity, setCameraSensitivity] = useState(() => {
+    try { return Number(localStorage.getItem("ae-fox-camera-sensitivity")) || 1; } catch { return 1; }
+  });
   const [panel, setPanel] = useState(null);
   const [mapOpen,setMapOpen] = useState(false);
   const [waypoint,setWaypoint] = useState("");
@@ -134,10 +137,15 @@ function App() {
   const [round, setRound] = useState(false);
   const [view, setView] = useState({ spot: null, remaining: 0, score: 0, best: game.best, collected: new Set() });
   const pointer = useRef(null);
+  const cameraSensitivityRef = useRef(cameraSensitivity);
   const intentionalExit = useRef(false);
   const needsLandscape = active && mobile && portrait;
   const paused = panel !== null || mobilePaused || needsLandscape || (round && view.finished);
   useEffect(() => { game.sound.running(active && !hidden && !error); },[game,active,hidden,error]);
+  useEffect(() => {
+    cameraSensitivityRef.current = cameraSensitivity;
+    try { localStorage.setItem("ae-fox-camera-sensitivity", String(cameraSensitivity)); } catch { /* storage unavailable */ }
+  }, [cameraSensitivity]);
   const playable = active && ready && !paused && !error && !hidden;
   useEffect(()=>{
     if(active && view.spot && !visited.has(view.spot)) {
@@ -265,17 +273,17 @@ function App() {
   }, [active, game, paused, playable]);
 
   function dragStart(event) {
-    if (!playable || pointer.current || event.button !== 0) return;
+    if (!playable || pointer.current || (event.pointerType === "mouse" && event.button !== 0)) return;
     pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    event.currentTarget.setPointerCapture(event.pointerId);
   }
   function drag(event) {
     const held = pointer.current;
     if (!playable || held?.id !== event.pointerId) return;
     const dx = event.clientX - held.x, dy = event.clientY - held.y;
     if (!dx && !dy) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
     game.view.orbiting = true;
-    orbit(game, dx, dy);
+    orbit(game, dx * cameraSensitivityRef.current, dy * cameraSensitivityRef.current);
     held.x = event.clientX; held.y = event.clientY;
   }
   function dragEnd(event) { if (pointer.current?.id === event.pointerId) { pointer.current = null; game.view.orbiting = false; } }
@@ -293,6 +301,8 @@ function App() {
           onUpdate={setView} onReady={onReady} onFailure={fail} onInteract={open} />
       </Suspense></SceneBoundary>}
     </div>
+    {mobileGame && playable && <div className="fox-camera-pad" aria-label="Camera control area"
+      onPointerDown={dragStart} onPointerMove={drag} onPointerUp={dragEnd} onPointerCancel={dragEnd} onLostPointerCapture={dragEnd} />}
     <header className="fox-top">
       <a className="fox-brand" href="/"><span>AE</span> AE Studio</a>
       <div><a href="/#portfolio">Quick Portfolio</a>{playable && !round && <button aria-pressed={mapOpen} onClick={()=>setMapOpen(!mapOpen)}>Map</button>}{active && <button onClick={() => { game.sound.play("ui"); browse("menu"); }} aria-label="Pause and settings">Menu</button>}</div>
@@ -346,6 +356,8 @@ function App() {
         <label><input type="checkbox" checked={audio.muted} onChange={event=>setAudio({...audio,muted:event.target.checked})} /> Mute sound</label>
       </fieldset>
       <label className="fox-quality"><input type="checkbox" checked={diagnostics} onChange={event => setDiagnostics(event.target.checked)} /> Show performance diagnostics</label>
+
+      <label className="fox-quality">Camera sensitivity <input aria-label="Camera sensitivity" type="range" min="0.45" max="1.65" step="0.05" value={cameraSensitivity} onChange={event => setCameraSensitivity(Number(event.target.value))} /><output>{Math.round(cameraSensitivity * 100)}%</output></label>
 
       {mobile && <div className="fox-links">{!fullscreen && document.fullscreenEnabled && <button onClick={enterFullscreen}>Enter Fullscreen</button>}{fullscreen && <button onClick={leaveFullscreen}>Exit Fullscreen</button>}</div>}
 

@@ -192,6 +192,8 @@ body:has(.fox-mobile-game) { overflow: hidden; overscroll-behavior: none; }
   }
   .fox-mobile-game .fox-stage { width: 100%; height: 100%; }
   .fox-mobile-game .fox-stage canvas { width: 100% !important; height: 100% !important; }
+  .fox-mobile-game .fox-camera-pad { position: absolute; z-index: 1; inset: 0; touch-action: none; overscroll-behavior: none; }
+  .fox-mobile-game .fox-top, .fox-mobile-game .trail-nav, .fox-mobile-game .fox-status, .fox-mobile-game .fox-score { z-index: 2; }
   .fox-mobile-game .fox-top { padding: max(.45rem, env(safe-area-inset-top)) max(.65rem, env(safe-area-inset-right)) .45rem max(.65rem, env(safe-area-inset-left)); }
   .fox-mobile-game .fox-brand { display: none; }
   .fox-mobile-game .fox-top > div { margin-left: auto; }
@@ -205,7 +207,7 @@ body:has(.fox-mobile-game) { overflow: hidden; overscroll-behavior: none; }
   .fox-mobile-game .fox-score { top: max(.55rem, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); min-width: 10rem; padding: .4rem .55rem; font-size: .72rem; }
   .fox-mobile-game .fox-score button { display: none; }
   .fox-mobile-game .fox-ahead { top: max(2.85rem, calc(env(safe-area-inset-top) + 2.35rem)); left: 50%; transform: translateX(-50%); font-size: .8rem; }
-  .fox-mobile-game .fox-touch { display: block; }
+  .fox-mobile-game .fox-touch { display: block; z-index: 3; }
   .fox-mobile-game .fox-stick { left: max(1rem, env(safe-area-inset-left)); bottom: max(.8rem, env(safe-area-inset-bottom)); width: clamp(4.6rem, 15vw, 6.4rem); background: #1d362bd1; backdrop-filter: blur(5px); }
   .fox-mobile-game .fox-stick span { width: 38%; border-width: .2rem; }
   .fox-mobile-game .fox-touch-actions { right: max(1rem, env(safe-area-inset-right)); bottom: max(.8rem, env(safe-area-inset-bottom)); grid-template-columns: repeat(2, 3.4rem); grid-template-areas: "jump sprint" "context context"; }
