@@ -26,7 +26,17 @@ function projectAhead(camera, player, direction, previous) {
   return id;
 }
 
-function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, auto, maxDpr, reduceEffects }) {
+function RendererStatus({ onFailure }) {
+  const gl = useThree(state => state.gl);
+  useEffect(() => {
+    const canvas = gl.domElement;
+    canvas.addEventListener("webglcontextlost", onFailure);
+    return () => canvas.removeEventListener("webglcontextlost", onFailure);
+  }, [gl, onFailure]);
+  return null;
+}
+
+function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, auto, maxDpr, effective, reduceEffects }) {
   const direction = useRef(new Vector3());
   const label = useRef({ due: 0, id: null });
   const target = useRef(new Vector3());
@@ -35,17 +45,32 @@ function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, a
   const lookAhead = useRef(.78);
   const desired = useRef(new Vector3());
   const aim = useRef(new Vector3());
-  const frame = useRef({ elapsed: 0, count: 0, frames: 0, ready: false, dpr: maxDpr, last: {} });
-  const { camera, size, setDpr } = useThree();
+  const frame = useRef({ elapsed: 0, count: 0, frames: 0, slowWindows: 0, dpr: maxDpr, last: {} });
+  const { camera, size, setDpr, gl } = useThree();
+  const [renderer] = useState(() => {
+    const context = gl.getContext();
+    const extension = context.getExtension("WEBGL_debug_renderer_info");
+    return (extension && context.getParameter(extension.UNMASKED_RENDERER_WEBGL)) ||
+      context.getParameter(context.RENDERER) || "WebGL renderer unavailable";
+  });
+  const skipFrame = useRef(true);
+  useEffect(() => {
+    skipFrame.current = true;
+    frame.current.elapsed = frame.current.count = frame.current.slowWindows = 0;
+  }, [hidden, paused, active, effective]);
   useEffect(() => {
     camera.fov = size.width < 680 ? 55 : 49;
     camera.updateProjectionMatrix();
   }, [camera, size.width]);
   useFrame(({ gl }, delta) => {
     if (hidden) return;
+    if (skipFrame.current) {
+      skipFrame.current = false;
+      return;
+    }
     const sample = frame.current;
     ++sample.frames;
-    if (sample.frames === 2) { sample.ready = true; onReady(); }
+    if (sample.frames === 2) onReady();
     if (!paused && active) {
       const elapsed = Math.min(delta, .15);
       const steps = Math.max(1, Math.ceil(elapsed / (1 / 60)));
@@ -101,17 +126,26 @@ function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, a
     camera.lookAt(aim.current);
     view.snap = false;
 
-    sample.elapsed += delta;
-    sample.count++;
-    if (sample.elapsed > 2.5) {
-      const fps = Math.round(sample.count / sample.elapsed);
-      game.metrics = { fps, ms: Math.round(sample.elapsed * 1000 / sample.count), calls: gl.info.render.calls, triangles: gl.info.render.triangles };
-      if (auto && fps < 37 && sample.dpr <= .71) reduceEffects(true);
-      if (auto && fps < 37 && sample.dpr > .7) {
-        sample.dpr = Math.max(.7, sample.dpr - .15);
-        setDpr(sample.dpr);
+    if (active && !paused) {
+      sample.elapsed += delta;
+      sample.count++;
+      if (sample.elapsed >= 2.5) {
+        const fps = Math.round(sample.count / sample.elapsed);
+        const ms = (sample.elapsed * 1000 / sample.count).toFixed(1);
+        game.metrics = { fps, ms, quality: effective, dpr: gl.getPixelRatio().toFixed(2),
+          renderer, calls: gl.info.render.calls, triangles: gl.info.render.triangles };
+        sample.slowWindows = fps < 37 ? sample.slowWindows + 1 : 0;
+        if (auto && sample.slowWindows >= 2) {
+          if (sample.dpr > .7) {
+            sample.dpr = Math.max(.7, sample.dpr - .15);
+            setDpr(sample.dpr);
+          } else if (effective !== "low") {
+            reduceEffects(true);
+          }
+          sample.slowWindows = 0;
+        }
+        sample.elapsed = sample.count = 0;
       }
-      sample.elapsed = sample.count = 0;
     }
     const spot = nearestLandmark(p);
     label.current.due -= delta;
@@ -143,18 +177,28 @@ export default function Scene({ quality, game, active, paused, hidden, collected
   const [constrained, reduceEffects] = useState(false);
   const effective = quality === "auto" ? (phone || constrained ? "low" : "balanced") : quality;
   const dpr = Math.min(window.devicePixelRatio || 1, presets[effective]);
+  const [supported, setSupported] = useState(false);
+  useEffect(() => {
+    const probe = document.createElement("canvas");
+    const context = probe.getContext("webgl2");
+    if (!context) {
+      onFailure();
+      return;
+    }
+    context.getExtension("WEBGL_lose_context")?.loseContext();
+    setSupported(true);
+  }, [onFailure]);
+  if (!supported) return null;
   return <Canvas shadows={effective !== "low"}
     camera={{ fov: phone ? 53 : 48, near: .11, far: 105 }}
     dpr={dpr}
     frameloop={hidden ? "never" : "always"}
     gl={{ antialias: effective !== "low", powerPreference: effective === "high" ? "high-performance" : "default" }}
-    fallback={<span>WebGL is unavailable. Open Quick Portfolio to continue.</span>}
-    onCreated={({ gl }) => {
-      gl.domElement.addEventListener("webglcontextlost", onFailure, { once: true });
-    }}
+    fallback={<a href="/#portfolio">Open Quick Portfolio</a>}
   >
+    <RendererStatus onFailure={onFailure} />
     <Suspense fallback={null}>
-      <Driver reduceEffects={reduceEffects} key={quality} game={game} active={active} paused={paused} hidden={hidden} onUpdate={onUpdate} onReady={onReady} onInteract={onInteract} maxDpr={dpr} auto={quality === "auto"} />
+      <Driver reduceEffects={reduceEffects} key={quality + effective} effective={effective} game={game} active={active} paused={paused} hidden={hidden} onUpdate={onUpdate} onReady={onReady} onInteract={onInteract} maxDpr={dpr} auto={quality === "auto"} />
       <Woodland quality={effective} collected={collected} onLandmark={onInteract} />
       <Fox game={game} />
       {effective !== "low" && <WoodlandLife game={game} quality={effective} />}

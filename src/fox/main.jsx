@@ -121,6 +121,8 @@ function App() {
   const [attempt, setAttempt] = useState(0);
   const [hidden, setHidden] = useState(document.hidden);
   const [quality, setQuality] = useState("auto");
+  const [diagnostics, setDiagnostics] = useState(false);
+  const [touchSession, resetTouch] = useState(0);
   const [panel, setPanel] = useState(null);
   const [mapOpen,setMapOpen] = useState(false);
   const [waypoint,setWaypoint] = useState("");
@@ -130,14 +132,20 @@ function App() {
   const pointer = useRef(null);
   const paused = panel !== null || (round && view.finished);
   useEffect(() => { game.sound.running(active && !hidden && !error); },[game,active,hidden,error]);
-  const playable = active && ready && !paused && !error;
+  const playable = active && ready && !paused && !error && !hidden;
   useEffect(()=>{
     if(active && view.spot && !visited.has(view.spot)) {
       const next=new Set(visited).add(view.spot);setVisited(next);saveVisits(next);
     }
   },[active,view.spot,visited]);
   function browse(id) {clearInput(game.input);game.view.orbiting=false;pointer.current=null;setPanel(id);}
-  const fail = useCallback(() => { setError(true); clearInput(game.input); }, [game]);
+  const fail = useCallback(() => {
+    setError(true);
+    setPanel(null);
+    clearInput(game.input);
+    pointer.current = null;
+    game.view.orbiting = false;
+  }, [game]);
   const onReady = useCallback(() => setReady(true), []);
   const open = useCallback((id) => {
     if (!playable || round || nearestLandmark(game.player) !== id) return;
@@ -194,15 +202,21 @@ function App() {
       if (movement.includes(keymap[event.code]) && !Array.from(game.input.keys).some(code => movement.includes(keymap[code]))) game.input.gesture++;
     }
     function clear() { clearInput(game.input); pointer.current = null; game.view.orbiting = false; }
-    function visibility() { setHidden(document.hidden); clear(); }
+    function interrupt() { clear(); resetTouch(value => value + 1); }
+    function visibility() { setHidden(document.hidden); interrupt(); }
+    const orientation = window.matchMedia("(orientation: portrait)");
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
-    window.addEventListener("blur", clear);
+    window.addEventListener("blur", interrupt);
+    window.addEventListener("pagehide", interrupt);
+    orientation.addEventListener("change", interrupt);
     document.addEventListener("visibilitychange", visibility);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
-      window.removeEventListener("blur", clear);
+      window.removeEventListener("blur", interrupt);
+      window.removeEventListener("pagehide", interrupt);
+      orientation.removeEventListener("change", interrupt);
       document.removeEventListener("visibilitychange", visibility);
       clear();
     };
@@ -248,6 +262,14 @@ function App() {
       {!ready && <p className="fox-loading" role="status">Loading the woodland…</p>}
     </section>}
     {error && <section className="fox-welcome" role="alert"><h1>The woodland couldn’t load</h1><p>Open the portfolio directly or try starting the 3D scene again.</p><div className="fox-links"><button className="fox-primary" onClick={retry}>Retry loading</button><a href="/#portfolio">Open Quick Portfolio</a></div></section>}
+    {playable && diagnostics && <aside className="fox-diagnostics" aria-label="Performance diagnostics">
+      {view.metrics ? <>
+        <strong>{view.metrics.fps} FPS · {view.metrics.ms} ms</strong>
+        <span>{quality === "auto" ? "Auto / " : ""}{view.metrics.quality} · {view.metrics.dpr} DPR</span>
+        <span>{view.metrics.calls} calls · {view.metrics.triangles.toLocaleString()} triangles</span>
+        <small>{view.metrics.renderer}</small>
+      </> : <span>Measuring performance…</span>}
+    </aside>}
     {active && !error && <>
       <div className="fox-status"><span><i aria-hidden="true">◇</i> Crystals <b>{view.collected.size}/{crystals.length}</b></span>{view.collected.size === crystals.length && <strong>All crystals discovered</strong>}</div>
       {playable && !round && <TrailMap game={game} visible={mapOpen} visited={visited} waypoint={waypoint} setWaypoint={setWaypoint} />}
@@ -261,7 +283,7 @@ function App() {
       {!round && spot && !paused && <button className="fox-interact" onClick={interact}><kbd>E</kbd><span>{spot.name}</span></button>}
       {round && !paused && <button className="fox-interact fox-pounce" onClick={interact}><kbd>E</kbd> Pounce</button>}
       {!paused && <p className="fox-hint"><kbd>WASD</kbd> Move <kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump <span>Drag to look</span></p>}
-      {!paused && <TouchControls game={game} onInteract={interact} canInteract={round || Boolean(spot)} round={round} />}
+      {playable && <TouchControls key={touchSession} game={game} onInteract={interact} canInteract={round || Boolean(spot)} round={round} />}
     </>}
     {panel === "menu" && <Dialog title="Adventure paused" close={close}>
       <div className="fox-links"><button onClick={()=>browse("index")}>Portfolio index</button><button onClick={()=>browse("controls")}>Controls guide</button></div>
@@ -272,7 +294,7 @@ function App() {
         <label>Master volume <input type="range" min="0" max="100" value={Math.round(audio.volume*100)} onChange={event=>setAudio({...audio,volume:Number(event.target.value)/100})} /><output>{Math.round(audio.volume*100)}%</output></label>
         <label><input type="checkbox" checked={audio.muted} onChange={event=>setAudio({...audio,muted:event.target.checked})} /> Mute sound</label>
       </fieldset>
-      {view.metrics && <p className="fox-tags">{view.metrics.fps} FPS · {view.metrics.ms} ms/frame · {view.metrics.calls} draw calls · {view.metrics.triangles.toLocaleString()} triangles</p>}
+      <label className="fox-quality"><input type="checkbox" checked={diagnostics} onChange={event => setDiagnostics(event.target.checked)} /> Show performance diagnostics</label>
 
       <p className="fox-tags">Home Camp connects the western cabins, northern laboratory and eastern meadow. Follow the trail signs.</p>
       <div className="fox-links"><button className="fox-primary" onClick={close}>Resume</button><button onClick={reset}>Reset position</button><button onClick={home}>Return to welcome</button></div>
