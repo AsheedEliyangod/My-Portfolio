@@ -94,17 +94,17 @@ function TouchControls({ game, onInteract, canInteract, round }) {
     game.input.gesture++;
     stick.current.style.transform = "";
   }
-  return <div className="fox-touch">
-    <div className="fox-stick" aria-hidden="true"
+  return <div className="fox-touch" aria-label="Adventure controls">
+    <div className="fox-stick" aria-label="Movement joystick"
       onPointerDown={(event) => { if (pointer.current !== null) return; pointer.current = event.pointerId; event.currentTarget.setPointerCapture(event.pointerId); move(event); }}
       onPointerMove={move} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}>
       <span ref={stick} />
     </div>
     <div className="fox-touch-actions">
-      {canInteract && <button onPointerDown={onInteract} onClick={e=>{if(e.detail===0)onInteract();}}>{round ? "Pounce" : "Interact"}</button>}
-      <button onPointerDown={()=>{game.input.jump=true;}} onClick={e=>{if(e.detail===0)game.input.jump=true;}}>Jump</button>
+      {canInteract && <button className="fox-action-context" onPointerDown={onInteract} onClick={e=>{if(e.detail===0)onInteract();}}>{round ? "Pounce" : "Interact"}</button>}
+      <button className="fox-action-jump" onPointerDown={()=>{game.input.jump=true;}} onClick={e=>{if(e.detail===0)game.input.jump=true;}}>Jump</button>
       <button onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); game.input.sprint = true; }}
-        onPointerUp={() => { game.input.sprint = false; }} onLostPointerCapture={() => { game.input.sprint = false; }}
+        className="fox-action-sprint" onPointerUp={() => { game.input.sprint = false; }} onLostPointerCapture={() => { game.input.sprint = false; }}
         onPointerCancel={() => { game.input.sprint = false; }}>Sprint</button>
     </div>
   </div>;
@@ -123,6 +123,10 @@ function App() {
   const [quality, setQuality] = useState("auto");
   const [diagnostics, setDiagnostics] = useState(false);
   const [touchSession, resetTouch] = useState(0);
+  const [mobile, setMobile] = useState(() => window.matchMedia("(pointer: coarse), (max-width: 680px)").matches);
+  const [portrait, setPortrait] = useState(() => window.matchMedia("(orientation: portrait)").matches);
+  const [fullscreen, setFullscreen] = useState(() => Boolean(document.fullscreenElement));
+  const [mobilePaused, setMobilePaused] = useState(false);
   const [panel, setPanel] = useState(null);
   const [mapOpen,setMapOpen] = useState(false);
   const [waypoint,setWaypoint] = useState("");
@@ -130,7 +134,9 @@ function App() {
   const [round, setRound] = useState(false);
   const [view, setView] = useState({ spot: null, remaining: 0, score: 0, best: game.best, collected: new Set() });
   const pointer = useRef(null);
-  const paused = panel !== null || (round && view.finished);
+  const intentionalExit = useRef(false);
+  const needsLandscape = active && mobile && portrait;
+  const paused = panel !== null || mobilePaused || needsLandscape || (round && view.finished);
   useEffect(() => { game.sound.running(active && !hidden && !error); },[game,active,hidden,error]);
   const playable = active && ready && !paused && !error && !hidden;
   useEffect(()=>{
@@ -155,6 +161,29 @@ function App() {
     setPanel(id);
   }, [game, playable, round]);
   function close() { game.sound.play("ui"); clearInput(game.input); setPanel(null); }
+  function clearGameplayInput() {
+    clearInput(game.input);
+    pointer.current = null;
+    game.view.orbiting = false;
+    resetTouch(value => value + 1);
+  }
+  function enterFullscreen() {
+    if (!mobile || document.fullscreenElement || !document.documentElement.requestFullscreen) {
+      setMobilePaused(false);
+      return;
+    }
+    document.documentElement.requestFullscreen().then(async () => {
+      setFullscreen(true);
+      try { await screen.orientation?.lock?.("landscape"); } catch { /* The rotation prompt covers unsupported locks. */ }
+      setMobilePaused(false);
+    }).catch(() => setMobilePaused(false));
+  }
+  function leaveFullscreen() {
+    if (!document.fullscreenElement) return;
+    intentionalExit.current = true;
+    document.exitFullscreen?.().catch(() => { intentionalExit.current = false; });
+    screen.orientation?.unlock?.();
+  }
   function start() {
     startRound(game);
     setView((previous) => ({ ...previous, score: 0, remaining: 60, finished: false }));
@@ -177,7 +206,7 @@ function App() {
   }
   function reset() { resetPlayer(game); close(); }
   function retry() { setError(false); setReady(false); setAttempt((value) => value + 1); }
-  function home() { exit(); resetPlayer(game); setActive(false); }
+  function home() { intentionalExit.current = true; leaveFullscreen(); exit(); resetPlayer(game); setMobilePaused(false); setActive(false); }
 
   useEffect(() => {
     function down(event) {
@@ -201,22 +230,35 @@ function App() {
       const movement = ["forward", "back", "left", "right"];
       if (movement.includes(keymap[event.code]) && !Array.from(game.input.keys).some(code => movement.includes(keymap[code]))) game.input.gesture++;
     }
-    function clear() { clearInput(game.input); pointer.current = null; game.view.orbiting = false; }
-    function interrupt() { clear(); resetTouch(value => value + 1); }
+    function clear() { clearGameplayInput(); }
+    function interrupt() { clear(); if (active) setMobilePaused(true); }
     function visibility() { setHidden(document.hidden); interrupt(); }
     const orientation = window.matchMedia("(orientation: portrait)");
+    const coarse = window.matchMedia("(pointer: coarse), (max-width: 680px)");
+    function rotate() { setPortrait(orientation.matches); interrupt(); }
+    function mobileChange() { setMobile(coarse.matches); }
+    function fullscreenChange() {
+      const next = Boolean(document.fullscreenElement);
+      setFullscreen(next);
+      if (!next && active && !intentionalExit.current) interrupt();
+      intentionalExit.current = false;
+    }
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", interrupt);
     window.addEventListener("pagehide", interrupt);
-    orientation.addEventListener("change", interrupt);
+    orientation.addEventListener("change", rotate);
+    coarse.addEventListener("change", mobileChange);
+    document.addEventListener("fullscreenchange", fullscreenChange);
     document.addEventListener("visibilitychange", visibility);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", interrupt);
       window.removeEventListener("pagehide", interrupt);
-      orientation.removeEventListener("change", interrupt);
+      orientation.removeEventListener("change", rotate);
+      coarse.removeEventListener("change", mobileChange);
+      document.removeEventListener("fullscreenchange", fullscreenChange);
       document.removeEventListener("visibilitychange", visibility);
       clear();
     };
@@ -240,7 +282,8 @@ function App() {
   const ahead = landmarks.find(({id}) => id === view.ahead);
   const spot = landmarks.find(({ id }) => id === view.spot);
 
-  return <main className="fox-app">
+  const mobileGame = active && mobile;
+  return <main className={"fox-app" + (mobileGame ? " fox-mobile-game" : "")}>
     <div className="fox-stage" onPointerDown={dragStart} onPointerMove={drag} onPointerUp={dragEnd} onPointerLeave={dragEnd}
       onPointerCancel={dragEnd} onLostPointerCapture={dragEnd} onWheel={(event) => {
         if (playable) game.view.distance = Math.max(3.45, Math.min(9, game.view.distance + Math.sign(event.deltaY) * .45));
@@ -258,7 +301,7 @@ function App() {
       <p className="fox-kicker">Asheed Eliyangod · Playable portfolio</p>
       <h1 id="fox-title">Fox Adventure</h1>
       <p>Follow the woodland trails to Asheed Eliyangod’s games, or take a detour through Rabbit Meadow.</p>
-      <div className="fox-links"><button className="fox-primary" disabled={!ready} onClick={(event) => { event.currentTarget.blur(); game.sound.start(); setActive(true); }}>Start Adventure <span aria-hidden="true">↗</span></button><a href="/#portfolio">Quick Portfolio</a></div>
+      <div className="fox-links"><button className="fox-primary" disabled={!ready} onClick={(event) => { event.currentTarget.blur(); game.sound.start(); setActive(true); enterFullscreen(); }}>Start Adventure <span aria-hidden="true">↗</span></button><a href="/#portfolio">Quick Portfolio</a></div>
       {!ready && <p className="fox-loading" role="status">Loading the woodland…</p>}
     </section>}
     {error && <section className="fox-welcome" role="alert"><h1>The woodland couldn’t load</h1><p>Open the portfolio directly or try starting the 3D scene again.</p><div className="fox-links"><button className="fox-primary" onClick={retry}>Retry loading</button><a href="/#portfolio">Open Quick Portfolio</a></div></section>}
@@ -272,7 +315,7 @@ function App() {
     </aside>}
     {active && !error && <>
       <div className="fox-status"><span><i aria-hidden="true">◇</i> Crystals <b>{view.collected.size}/{crystals.length}</b></span>{view.collected.size === crystals.length && <strong>All crystals discovered</strong>}</div>
-      {playable && !round && <TrailMap game={game} visible={mapOpen} visited={visited} waypoint={waypoint} setWaypoint={setWaypoint} />}
+      {playable && !round && <TrailMap game={game} visible={mapOpen || mobileGame} visited={visited} waypoint={waypoint} setWaypoint={setWaypoint} />}
       {round && <section className="fox-score" aria-label="Rabbit challenge scoreboard">
         <header><strong>Rabbit Meadow</strong><time dateTime={"PT" + view.remaining + "S"}>{view.remaining}s</time></header>
         <div className="fox-clock" aria-hidden="true"><span style={{ width: (view.remaining / 60 * 100) + "%" }} /></div>
@@ -285,6 +328,14 @@ function App() {
       {!paused && <p className="fox-hint"><kbd>WASD</kbd> Move <kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump <span>Drag to look</span></p>}
       {playable && <TouchControls key={touchSession} game={game} onInteract={interact} canInteract={round || Boolean(spot)} round={round} />}
     </>}
+    {active && !error && needsLandscape && <section className="fox-rotate" role="alert" aria-live="polite">
+      <span className="fox-phone" aria-hidden="true" /><h1>Rotate your phone</h1><p>Turn to landscape for the adventure controls.</p>
+      {!fullscreen && document.fullscreenEnabled && <button className="fox-primary" onClick={enterFullscreen}>Enter Fullscreen</button>}
+    </section>}
+    {active && !error && mobilePaused && !needsLandscape && <section className="fox-mobile-pause" role="alert">
+      <h1>Adventure paused</h1><p>Your position and progress are ready to continue.</p>
+      <div className="fox-links">{!fullscreen && document.fullscreenEnabled && <button className="fox-primary" onClick={enterFullscreen}>Enter Fullscreen</button>}<button onClick={() => setMobilePaused(false)}>Resume</button></div>
+    </section>}
     {panel === "menu" && <Dialog title="Adventure paused" close={close}>
       <div className="fox-links"><button onClick={()=>browse("index")}>Portfolio index</button><button onClick={()=>browse("controls")}>Controls guide</button></div>
       <label className="fox-quality">Graphics quality <select value={quality} onChange={(event) => setQuality(event.target.value)}>
@@ -295,6 +346,8 @@ function App() {
         <label><input type="checkbox" checked={audio.muted} onChange={event=>setAudio({...audio,muted:event.target.checked})} /> Mute sound</label>
       </fieldset>
       <label className="fox-quality"><input type="checkbox" checked={diagnostics} onChange={event => setDiagnostics(event.target.checked)} /> Show performance diagnostics</label>
+
+      {mobile && <div className="fox-links">{!fullscreen && document.fullscreenEnabled && <button onClick={enterFullscreen}>Enter Fullscreen</button>}{fullscreen && <button onClick={leaveFullscreen}>Exit Fullscreen</button>}</div>}
 
       <p className="fox-tags">Home Camp connects the western cabins, northern laboratory and eastern meadow. Follow the trail signs.</p>
       <div className="fox-links"><button className="fox-primary" onClick={close}>Resume</button><button onClick={reset}>Reset position</button><button onClick={home}>Return to welcome</button></div>
