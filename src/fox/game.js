@@ -1,27 +1,18 @@
 import { blocked, bounds, crystals, foxScale, ground, landmarks, meadow, randomSeed, spawn } from "./world.js";
 
+import { clearInput, defaultControls, lookIntent, moveIntent } from "./input.js";
+export { clearInput, keymap } from "./input.js";
+
 const RECORD = "ae-fox-rabbit-best-v1";
 export const duration = 60;
-export const keymap = {
-  KeyQ: "lookLeft", KeyR: "lookRight", KeyW: "forward", ArrowUp: "forward", KeyS: "back", ArrowDown: "back",
-  KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
-  ShiftLeft: "sprint", ShiftRight: "sprint", Space: "jump", KeyE: "interact",
-};
-
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const approach = (current, target, amount) => current + (target - current) * amount;
 
 export function resetPlayer(game) {
   const [x, z] = game.round ? [14.75, 8] : spawn;
-  Object.assign(game.player, { x, z, y: ground(x, z), vx: 0, vz: 0, vy: 0, onGround: true, angle: Math.PI, look: Math.PI, headOffset: 0, engaged: false, basis: 0, speed: 0, yawRate: 0, intent: Math.PI, panTime: 0, airTime: 0, airKind: null, pounceScored: false, gait: 0, time: 0, jumpBuffer: 0, landing: 0, turn: 0, pounceLeft: 0, lunge: 0 });
+  Object.assign(game.player, { resetId: (game.player.resetId ?? 0) + 1, x, z, y: ground(x, z), vx: 0, vz: 0, vy: 0, onGround: true, angle: Math.PI, look: Math.PI, headOffset: 0, engaged: false, basis: 0, speed: 0, yawRate: 0, intent: Math.PI, panTime: 0, airTime: 0, airKind: null, pounceScored: false, gait: 0, time: 0, jumpBuffer: 0, actionBuffer: 0, inputEpoch: game.input.resetEpoch, landing: 0, turn: 0, pounceLeft: 0, lunge: 0 });
   Object.assign(game.view, { yaw: 0, pitch: .24, distance: 4.85, snap: true, manual: 0, orbiting: false });
-}
-
-export function clearInput(input) {
-  input.keys.clear();
-  input.gesture = (input.gesture || 0) + 1;
-  Object.assign(input, { x: 0, y: 0, jump: false, sprint: false, interact: false });
 }
 
 export function createGame() {
@@ -29,7 +20,7 @@ export function createGame() {
   try { best = Number(localStorage.getItem(RECORD)) || 0; } catch { /* storage unavailable */ }
   const game = {
     player: {}, view: {}, random: randomSeed(827), best, round: null,
-    input: { keys: new Set() }, collected: new Set(), feedback: null,
+    input: { keys: new Set() }, controls: { ...defaultControls }, collected: new Set(), feedback: null,
   };
   clearInput(game.input);
   resetPlayer(game);
@@ -85,7 +76,7 @@ export function orbit(game, dx, dy) {
 export function updateLook(game, dt) {
   const { player: p, view, input } = game;
   if (!view.orbiting) view.manual = Math.max(0, view.manual - dt);
-  const pan = Number(input.keys.has("KeyQ")) - Number(input.keys.has("KeyR"));
+  const pan = lookIntent(input);
   p.panTime = pan && !p.engaged ? p.panTime + dt : 0;
   if (pan && !p.engaged) {
     if (p.panTime > .48) p.angle += pan * 1.4 * dt;
@@ -97,22 +88,42 @@ export function updateLook(game, dt) {
     ? clamp(angleDelta(view.yaw + Math.PI, p.angle), -.76, .76)
     : p.headOffset;
   p.look += angleDelta(p.angle + headOffset, p.look) * -Math.expm1(-dt * 9);
-  if (!view.manual && !view.orbiting) {
+  if (game.controls.cameraFollow && !view.manual && !view.orbiting) {
     const heading = p.engaged ? p.angle : p.look;
     const offset = angleDelta(heading + Math.PI, view.yaw);
     view.yaw += clamp(offset * -Math.expm1(-dt * 4.3), -dt * 3.8, dt * 3.8);
   }
 }
 
+// Keep normal stick travel and keyboard speeds unchanged, but ease through
+// the small region immediately outside the dead zone instead of lurching.
+export function movementAmplitude(magnitude) {
+  const t = clamp((magnitude - .09) / .15, 0, 1);
+  return Math.min(1, magnitude) * t * t * (3 - 2 * t);
+}
+
+export function recenterCamera(game) {
+  const { player: p, view } = game;
+  view.yaw += angleDelta(p.angle + Math.PI, view.yaw);
+  view.pitch = .24;
+  view.manual = .65;
+  p.headOffset = 0;
+  p.look = p.angle;
+  // A continuous move gesture retains its basis until the player releases it.
+}
+
 export function updatePlayer(game, dt) {
   const { player: p, input, view } = game;
-  const keys = input.keys;
-  const pressed = (a, b) => keys.has(a) || keys.has(b);
-  const x = Number(pressed("KeyD", "ArrowRight")) - Number(pressed("KeyA", "ArrowLeft")) + input.x;
-  const z = Number(pressed("KeyS", "ArrowDown")) - Number(pressed("KeyW", "ArrowUp")) + input.y;
-  const divisor = Math.max(1, Math.hypot(x, z));
-  const speed = input.sprint || pressed("ShiftLeft", "ShiftRight") ? 7.7 : 4.25;
-  const moving = Math.hypot(x, z) > .09;
+  if (p.inputEpoch !== input.resetEpoch) {
+    p.inputEpoch = input.resetEpoch;
+    p.jumpBuffer = p.actionBuffer = 0;
+  }
+  if (input.recenter) { input.recenter = false; recenterCamera(game); }
+  const { x, z, magnitude, sprint } = moveIntent(input, game.controls);
+  const amplitude = movementAmplitude(magnitude);
+  const speed = sprint ? 7.7 : 4.25;
+  // Hysteresis keeps an almost-centered stick from repeatedly starting a turn.
+  const moving = amplitude > (p.engaged ? .002 : .008);
   // Hold a camera-relative frame for each continuous gesture. Automatic follow
   // never feeds a new heading back into a held sideways or reverse command.
   if (moving && (!p.engaged || p.gesture !== input.gesture)) {
@@ -121,7 +132,7 @@ export function updatePlayer(game, dt) {
   }
   p.engaged = moving;
   const sin = Math.sin(p.basis), cos = Math.cos(p.basis);
-  const wishX = (x*cos + z*sin)/divisor, wishZ = (z*cos - x*sin)/divisor;
+  const wishX = x*cos + z*sin, wishZ = z*cos - x*sin;
   const boost = p.lunge > 0 ? 7.2 : 0;
   if (moving && !boost) {
     // Use commanded direction through a reversal, where velocity passes through zero.
@@ -133,7 +144,7 @@ export function updatePlayer(game, dt) {
       let delta = angleDelta(p.intent, p.angle);
       if (Math.abs(Math.abs(delta) - Math.PI) < .0001 && p.yawRate) delta = Math.sign(p.yawRate) * Math.abs(delta);
       const run = clamp((p.speed - 4.25) / 3.45, 0, 1);
-      const response = p.onGround ? 9.2 - 1.6 * run - p.landing : 6.8;
+      const response = p.onGround ? 10.0 - 2.0 * run - p.landing : 6.8;
       // Exact critically damped step on the shortest yaw arc.
       const decay = Math.exp(-response * dt);
       const impulse = p.yawRate - response * delta;
@@ -151,8 +162,8 @@ export function updatePlayer(game, dt) {
   // then accelerates around the arc when the nose faces the new direction.
   const alignment = Math.cos(angleDelta(p.intent,p.angle));
   const turnFactor = clamp((alignment + .25) / 1.25, 0, 1);
-  const requested = moving ? speed * Math.min(1,Math.hypot(x,z)) * turnFactor : 0;
-  const rate = requested > p.speed ? (speed > 5 ? 5.4 : 7.8) : (moving ? 10.5 : 8.8);
+  const requested = moving ? speed * amplitude * turnFactor : 0;
+  const rate = requested > p.speed ? (speed > 5 ? 6.0 : 8.6) : (moving ? 12.8 : 11.2);
   const forwardSpeed = boost || approach(p.speed, requested, -Math.expm1(-rate*dt));
   const vx = Math.sin(p.angle)*forwardSpeed, vz = Math.cos(p.angle)*forwardSpeed;
   const steer = p.onGround || boost ? 1 : -Math.expm1(-dt*5);
@@ -160,7 +171,7 @@ export function updatePlayer(game, dt) {
   p.pounceLeft = Math.max(0, p.pounceLeft - dt);
   p.lunge = Math.max(0, p.lunge - dt);
   p.landing = Math.max(0, p.landing - dt * 6);
-  p.jumpBuffer = input.jump ? .13 : Math.max(0, p.jumpBuffer - dt);
+  p.jumpBuffer = input.jump ? .18 : Math.max(0, p.jumpBuffer - dt);
   input.jump = false;
   if (p.jumpBuffer > 0 && p.onGround) {
     game.sound?.play("jump");
@@ -195,6 +206,17 @@ export function updatePlayer(game, dt) {
   p.gait += dt * p.speed * (p.speed > 5 ? 2.85 : 3.5);
   if (p.lunge > 0 && !p.pounceScored) catchRabbit(game, 1.2 * foxScale);
   p.time += dt;
+  if (game.round && !game.round.finished) {
+    p.actionBuffer = input.interact ? .20 : Math.max(0, p.actionBuffer - dt);
+    input.interact = false;
+    if (p.actionBuffer > 0 && p.onGround && p.pounceLeft <= 0) {
+      // Consume on launch, not on a hit. A missed pounce still uses the press.
+      p.actionBuffer = 0;
+      pounce(game);
+    }
+  } else {
+    p.actionBuffer = 0;
+  }
   if (!Number.isFinite(p.y) || p.y < -5 || Math.abs(p.x) > bounds.x || Math.abs(p.z) > bounds.z) resetPlayer(game);
   crystals.forEach(([cx, cz], index) => {
     if (!game.collected.has(index) && Math.hypot(p.x - cx, p.z - cz) < .85) {

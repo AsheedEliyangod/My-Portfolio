@@ -4,10 +4,14 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "test": "node --test src/fox/camera.test.js src/fox/locomotion.test.js src/fox/polish.test.js src/fox/visual.test.js src/fox/input.test.js src/fox/model.test.js src/fox/detail.test.js src/fox/forest.test.js src/fox/architecture.test.js src/fox/ui.test.js src/fox/atmosphere.test.js src/fox/portfolio.test.js src/fox/performance.test.js src/fox/release.test.js",
     "dev": "vite --host 127.0.0.1 --configLoader runner",
     "build": "vite build --configLoader runner",
     "preview": "vite preview --host 127.0.0.1 --configLoader runner",
-    "serve:dist": "node scripts/serve-dist.mjs"
+    "serve:dist": "node scripts/serve-dist.mjs",
+    "audit:performance": "node scripts/performance08.mjs",
+    "audit:release": "node scripts/release-audit.mjs",
+    "verify:release": "pnpm test && pnpm build && node scripts/release-audit.mjs --dist"
   },
   "dependencies": {
     "@react-three/drei": "^9.122.0",

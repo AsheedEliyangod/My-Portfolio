@@ -1,12 +1,22 @@
-import { useEffect, useRef, useState, Suspense } from "react";
+import { memo, useCallback, useEffect, useRef, useState, Suspense } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Vector3 } from "three";
 import Fox from "./Fox.jsx";
 import { CatchBurst, Rabbit } from "./animals.jsx";
-import { finishRound, nearestLandmark, pounce, updatePlayer, updateRabbits } from "./game.js";
+import { finishRound, nearestLandmark, updatePlayer, updateRabbits } from "./game.js";
 import { cameraClearance, ground, landmarks } from "./world.js";
+import { createCameraRig, updateCameraRig } from "./cameraRig.js";
 import { WoodlandLife } from "./Atmosphere.jsx";
 import Woodland from "./Woodland.jsx";
+import { adaptBudget, createAdaptiveBudget, createFrameWindow, clearFrameWindow, frameLoopMode, qualityDpr, recordFrame } from "./performance.js";
+
+// Scene children consume the mutable simulation in useFrame. HUD changes do not
+// require React to reconcile the static world or rebuild animal meshes.
+const StaticWoodland = memo(Woodland);
+const FoxView = memo(Fox);
+const RabbitView = memo(Rabbit);
+const LifeView = memo(WoodlandLife);
+const BurstView = memo(CatchBurst);
 
 function projectAhead(camera, player, direction, previous) {
   camera.getWorldDirection(direction);
@@ -36,17 +46,13 @@ function RendererStatus({ onFailure }) {
   return null;
 }
 
-function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, auto, maxDpr, effective, reduceEffects }) {
+function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, effective, quality, renderDpr, onPerformanceSample }) {
   const direction = useRef(new Vector3());
   const label = useRef({ due: 0, id: null });
-  const target = useRef(new Vector3());
-  const cameraFraction = useRef(1);
-  const followHeight = useRef(0);
-  const lookAhead = useRef(.78);
-  const desired = useRef(new Vector3());
-  const aim = useRef(new Vector3());
-  const frame = useRef({ elapsed: 0, count: 0, frames: 0, slowWindows: 0, dpr: maxDpr, last: {} });
-  const { camera, size, setDpr, gl } = useThree();
+  const rig = useRef(null);
+  if (!rig.current) rig.current = createCameraRig();
+  const frame = useRef({ timing: createFrameWindow(), frames: 0, last: {} });
+  const { camera, size, gl } = useThree();
   const [renderer] = useState(() => {
     const context = gl.getContext();
     const extension = context.getExtension("WEBGL_debug_renderer_info");
@@ -56,8 +62,8 @@ function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, a
   const skipFrame = useRef(true);
   useEffect(() => {
     skipFrame.current = true;
-    frame.current.elapsed = frame.current.count = frame.current.slowWindows = 0;
-  }, [hidden, paused, active, effective]);
+    clearFrameWindow(frame.current.timing);
+  }, [hidden, paused, active, effective, quality, renderDpr]);
   useEffect(() => {
     camera.fov = size.width < 680 ? 55 : 49;
     camera.updateProjectionMatrix();
@@ -85,8 +91,7 @@ function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, a
       }
       if (game.input.interact) {
         game.input.interact = false;
-        if (game.round && !game.round.finished) pounce(game);
-        else {
+        if (!game.round) {
           const id = nearestLandmark(game.player);
           if (id) onInteract(id);
         }
@@ -94,57 +99,20 @@ function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, a
     }
 
     const { player: p, view } = game;
-    const mobile = size.width < 680;
-    const d = view.distance * (mobile ? 1.10 : 1);
-    const yaw = active ? view.yaw : -1.55;
-    const forward = Math.cos(view.pitch);
-    const dx = Math.sin(yaw) * d * forward, dz = Math.cos(yaw) * d * forward;
-    const dt = Math.min(delta, .1);
-    const rise = Math.sin(view.pitch) * d;
-    const floor = ground(p.x, p.z);
-    const desiredHeight = floor + (p.y - floor) * .45;
-    const smoothing = view.snap ? 1 : 1 - Math.exp(-dt * 10);
-    followHeight.current += (desiredHeight - followHeight.current) * smoothing;
-    const height = followHeight.current;
-    const clearance = cameraClearance(p.x, height + .89, p.z, dx, rise, dz);
-    const clipped = clearance < cameraFraction.current;
-    cameraFraction.current = view.snap || clipped ? clearance : cameraFraction.current + (clearance - cameraFraction.current) * (1 - Math.exp(-dt * 4));
-    const factor = cameraFraction.current;
-    const x = p.x + dx * factor, z = p.z + dz * factor;
-    desired.current.set(x, Math.max(ground(x, z) + .63, height + .89 + rise * factor), z);
-    const heading = p.engaged ? p.angle : p.look;
-    const lead = Math.min(.63 + .085 * Math.min(p.speed, 7.7), d * factor * .25);
-    lookAhead.current += (lead - lookAhead.current) * (view.snap ? 1 : -Math.expm1(-dt * 7));
-    target.current.set(p.x + Math.sin(heading) * lookAhead.current, height + .79, p.z + Math.cos(heading) * lookAhead.current);
-    if (!active) target.current.z -= 1.65;
-    camera.position.lerp(desired.current, smoothing);
-    const actual = camera.position;
-    const cx = actual.x-p.x, cy = actual.y-height-.89, cz = actual.z-p.z;
-    const safe = cameraClearance(p.x,height+.89,p.z,cx,cy,cz);
-    if (safe < 1) actual.set(p.x+cx*safe,height+.89+cy*safe,p.z+cz*safe);
-    aim.current.lerp(target.current, view.snap ? 1 : -Math.expm1(-dt * 12.5));
-    camera.lookAt(aim.current);
+    const pose = updateCameraRig(rig.current, p, view, delta, size.width, active);
+    camera.position.set(pose.position.x, pose.position.y, pose.position.z);
+    camera.lookAt(pose.aim.x, pose.aim.y, pose.aim.z);
     view.snap = false;
 
     if (active && !paused) {
-      sample.elapsed += delta;
-      sample.count++;
-      if (sample.elapsed >= 2.5) {
-        const fps = Math.round(sample.count / sample.elapsed);
-        const ms = (sample.elapsed * 1000 / sample.count).toFixed(1);
-        game.metrics = { fps, ms, quality: effective, dpr: gl.getPixelRatio().toFixed(2),
-          renderer, calls: gl.info.render.calls, triangles: gl.info.render.triangles };
-        sample.slowWindows = fps < 37 ? sample.slowWindows + 1 : 0;
-        if (auto && sample.slowWindows >= 2) {
-          if (sample.dpr > .7) {
-            sample.dpr = Math.max(.7, sample.dpr - .15);
-            setDpr(sample.dpr);
-          } else if (effective !== "low") {
-            reduceEffects(true);
-          }
-          sample.slowWindows = 0;
-        }
-        sample.elapsed = sample.count = 0;
+      const stats=recordFrame(sample.timing,delta);
+      if(stats){
+        game.metrics={fps:Math.round(stats.fps),ms:stats.mean.toFixed(1),p95:stats.p95.toFixed(1),
+          p99:stats.p99.toFixed(1),frames:stats.count,quality:effective,dpr:gl.getPixelRatio().toFixed(2),
+          width:gl.domElement.width,height:gl.domElement.height,renderer,
+          calls:gl.info.render.calls,triangles:gl.info.render.triangles,
+          geometries:gl.info.memory.geometries,textures:gl.info.memory.textures};
+        onPerformanceSample(stats);
       }
     }
     const spot = nearestLandmark(p);
@@ -170,13 +138,22 @@ function Driver({ game, paused, active, hidden, onUpdate, onReady, onInteract, a
   return null;
 }
 
-const presets = { low: .8, balanced: 1.1, high: 1.55 };
-
-export default function Scene({ quality, game, active, paused, hidden, collected, onUpdate, onReady, onInteract, onFailure }) {
-  const phone = window.matchMedia("(pointer: coarse), (max-width: 680px)").matches;
-  const [constrained, reduceEffects] = useState(false);
-  const effective = quality === "auto" ? (phone || constrained ? "low" : "balanced") : quality;
-  const dpr = Math.min(window.devicePixelRatio || 1, presets[effective]);
+export default function Scene({ quality, game, active, ready, paused, hidden, collected, onUpdate, onReady, onInteract, onFailure, atmosphere, phone }) {
+  const nativeDpr=window.devicePixelRatio||1;
+  const mode=`${quality}:${phone}:${nativeDpr}`;
+  const [adaptive,setAdaptive]=useState(()=>({...createAdaptiveBudget(phone,nativeDpr),mode}));
+  const budget=adaptive.mode===mode?adaptive:{...createAdaptiveBudget(phone,nativeDpr),mode};
+  useEffect(()=>{setAdaptive(previous=>previous.mode===mode?previous:{...createAdaptiveBudget(phone,nativeDpr),mode});},[mode,phone,nativeDpr]);
+  const effective=quality==="auto"?budget.tier:quality;
+  const dpr=quality==="auto"?budget.dpr:qualityDpr(effective,nativeDpr);
+  const optimized=new URLSearchParams(window.location.search).get("classicPerf")!=="1";
+  const onPerformanceSample=useCallback(stats=>{
+    if(quality!=="auto")return;
+    setAdaptive(previous=>{
+      const current=previous.mode===mode?previous:{...createAdaptiveBudget(phone,nativeDpr),mode};
+      return {...adaptBudget(current,stats,phone,nativeDpr),mode};
+    });
+  },[mode,quality,phone,nativeDpr]);
   const [supported, setSupported] = useState(false);
   useEffect(() => {
     const probe = document.createElement("canvas");
@@ -192,18 +169,18 @@ export default function Scene({ quality, game, active, paused, hidden, collected
   return <Canvas shadows={effective !== "low"}
     camera={{ fov: phone ? 53 : 48, near: .11, far: 105 }}
     dpr={dpr}
-    frameloop={hidden ? "never" : "always"}
+    frameloop={frameLoopMode({hidden,paused,ready})}
     gl={{ antialias: effective !== "low", powerPreference: effective === "high" ? "high-performance" : "default" }}
     fallback={<a href="/#portfolio">Open Quick Portfolio</a>}
   >
     <RendererStatus onFailure={onFailure} />
     <Suspense fallback={null}>
-      <Driver reduceEffects={reduceEffects} key={quality + effective} effective={effective} game={game} active={active} paused={paused} hidden={hidden} onUpdate={onUpdate} onReady={onReady} onInteract={onInteract} maxDpr={dpr} auto={quality === "auto"} />
-      <Woodland quality={effective} collected={collected} onLandmark={onInteract} />
-      <Fox game={game} />
-      {effective !== "low" && <WoodlandLife game={game} quality={effective} />}
-      <CatchBurst game={game} />
-      {game.rabbits.map((rabbit) => <Rabbit rabbit={rabbit} key={rabbit.index} />)}
+      <Driver effective={effective} quality={quality} renderDpr={dpr} onPerformanceSample={onPerformanceSample} game={game} active={active} paused={paused} hidden={hidden} onUpdate={onUpdate} onReady={onReady} onInteract={onInteract} />
+      <StaticWoodland optimized={optimized} quality={effective} collected={collected} onLandmark={onInteract} atmosphere={atmosphere} paused={paused || hidden} />
+      <FoxView game={game} />
+      {effective !== "low" && <LifeView game={game} quality={effective} />}
+      <BurstView game={game} />
+      {game.rabbits.map((rabbit) => <RabbitView rabbit={rabbit} key={rabbit.index} />)}
     </Suspense>
   </Canvas>;
 }

@@ -223,3 +223,10 @@ body:has(.fox-mobile-game) { overflow: hidden; overscroll-behavior: none; }
   .fox-phone { width: 3rem; height: 5rem; border: .22rem solid #f1d294; border-radius: .45rem; animation: phone-rotate 1.8s ease-in-out infinite; }
   @keyframes phone-rotate { 35%, 70% { transform: rotate(90deg); } }
 }
+
+/* Input 03A: clear hold/toggle feedback without changing the touch layout. */
+.fox-control-settings label { min-height: 2rem; }
+.fox-control-settings input[type="checkbox"] { width: 1.15rem; height: 1.15rem; }
+.fox-touch .fox-action-sprint[data-active="true"] { background: #ecd49c; color: #22362c; border-color: #fff1cd; box-shadow: 0 0 0 2px #e7c98275; }
+.fox-touch-actions button:active { border-color: #ffe5ae; }
+.fox-stick, .fox-touch-actions { user-select: none; -webkit-user-select: none; }

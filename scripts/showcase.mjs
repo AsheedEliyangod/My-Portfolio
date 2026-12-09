@@ -1,8 +1,8 @@
 import { archive, email, featured, origin, profiles, skills } from "../src/data/showcase.js";
 
 const name = "Asheed Eliyangod";
-const role = "Unity Game Developer | Gameplay Programmer | AI-Assisted Development";
-const description = "Asheed Eliyangod is an independent game developer and founder of AE Studio, building Unity gameplay systems and human-reviewed AI-assisted development workflows.";
+const role = "Game Developer · Gameplay Programmer · AI Tooling";
+const description = "Asheed Eliyangod is an independent game developer and founder of AE Studio, building Unity gameplay systems, interactive 3D web experiences and local-first AI development workflows.";
 const projectPath = ({ slug }) => "/projects/" + slug + "/";
 const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -16,12 +16,17 @@ function tags(items) {
   return `<ul class="tags" aria-label="Technologies">${items.map((item) => `<li>${escape(item)}</li>`).join("")}</ul>`;
 }
 
+function highlights(project) {
+  if (!project.highlights?.length) return "";
+  return `<dl class="case-highlights" aria-label="Project highlights">${project.highlights.map(([value,label])=>`<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>`;
+}
+
 function media(project) {
   if (project.image) {
     const { file, alt, width, height } = project.image;
     return `<img src="${escape(file)}" alt="${escape(alt)}" width="${width}" height="${height}" loading="lazy" decoding="async">`;
   }
-  return `<div class="project-reel ${project.theme}"><span>${escape(project.type)}</span><strong>${escape(project.name)}</strong><span>${escape(project.stack.slice(0,2).join(" · "))}</span></div>`;
+  return `<div class="project-reel ${escape(project.theme ?? "forest")}"><span>${escape(project.type)}</span><strong>${escape(project.name)}</strong><span>${escape((project.stack ?? []).slice(0,2).join(" · "))}</span></div>`;
 }
 
 function navigation() {
@@ -60,7 +65,7 @@ function home() {
           <p class="eyebrow"><span class="accent-line"></span> Independent developer · AE Studio</p>
           <h1 id="intro">Asheed<br><em>Eliyangod</em></h1>
           <p class="hero-role">${escape(role)}</p>
-          <p class="lede">I build interactive gameplay systems and immersive game experiences in Unity and C#, and use AI-assisted workflows to develop and validate changes.</p>
+          <p class="lede">I build playable games, interactive 3D experiences and local AI development tools. My current work spans 11v11 football, fantasy adventures, asset pipelines and human-reviewed automation.</p>
           <div class="actions">
             ${links([["Start Adventure", "/explore/"]], "button primary")}
             <a class="button" href="/resume.pdf" download>Download Resume</a>
@@ -68,16 +73,16 @@ function home() {
           </div>
         </div>
         <a href="/explore/" class="hero-feature adventure-feature" aria-label="Play Fox Adventure">
-          <img class="adventure-cover" src="/media/fox-adventure.jpg" alt="A stylized orange fox on a woodland trail in Fox Adventure" width="1280" height="720" fetchpriority="high">
+          <img class="adventure-cover" src="/media/fox-adventure-2.jpg" alt="The upgraded fox on a woodland trail in the local Fox Adventure build" width="1440" height="730" fetchpriority="high">
           <div class="feature-label"><p class="eyebrow">Playable portfolio</p><span>Fox Adventure</span></div>
         </a>
       </div>
     </section>
 
-    <section class="section wrap split portfolio-intro" id="portfolio" aria-labelledby="about-title"><div><p class="eyebrow">Quick Portfolio</p><h2 id="about-title">About me</h2></div><div><p class="lede">I’m Asheed Eliyangod, an independent Unity developer and founder of AE Studio. My C# work ranges from lantern-driven combat in LOST LIGHT 1 to Rigidbody shot control in CurveShot. I use local AI tools to inspect Unity scenes, then test changes in Play mode and on Android.</p><div class="actions"><a class="text-link" href="#projects">Projects</a><a class="text-link" href="#skills">Skills</a><a class="text-link" href="#experience">Experience</a><a class="text-link" href="#evaluation">AI-assisted development</a><a class="text-link" href="#contact">Contact and resume</a></div></div></section>
+    <section class="section wrap split portfolio-intro" id="portfolio" aria-labelledby="about-title"><div><p class="eyebrow">Quick Portfolio</p><h2 id="about-title">About me</h2></div><div><p class="lede">I’m Asheed Eliyangod, an independent Unity developer and founder of AE Studio. My work ranges from 11v11 football simulation in Soccer FC to lantern-driven combat in LOST LIGHT 1. I also develop a local-first 3D asset workflow, experiment with voice assistants and build interactive browser experiences. I distinguish tested results from work still in development.</p><div class="actions"><a class="text-link" href="#projects">Projects</a><a class="text-link" href="#skills">Skills</a><a class="text-link" href="#experience">Experience</a><a class="text-link" href="#evaluation">AI-assisted development</a><a class="text-link" href="#contact">Contact and resume</a></div></div></section>
 
     <section class="section wrap" id="projects" aria-labelledby="projects-title">
-      <div class="section-head"><div><p class="eyebrow">Portfolio</p><h2 id="projects-title">Selected projects</h2></div><p>Unity gameplay, mobile development, and local AI tooling.</p></div>
+      <div class="section-head"><div><p class="eyebrow">Portfolio</p><h2 id="projects-title">Selected projects</h2></div><p>Current game development, browser experiences and local AI tooling. Each case study describes my role, implementation, and what has been tested.</p></div>
       <div class="project-grid">${featured.map(projectCard).join("")}</div>
       <h3 class="subhead">More projects</h3>
       <div class="archive">${archive.map(({ name, slug, type, summary, links: items }) => `<article class="archive-row"><div><p class="eyebrow">${escape(type)}</p><h4>${escape(name)}</h4></div><p>${escape(summary)}</p><div class="archive-links">${slug ? links([["Project notes","/projects/"+slug+"/"]],"text-link") : ""}${links(items, "text-link")}</div></article>`).join("")}</div>
@@ -91,7 +96,7 @@ function home() {
     <section class="section wrap split" id="experience" aria-labelledby="experience-title">
       <div><p class="eyebrow">Experience</p><h2 id="experience-title">Independent<br> development</h2></div>
       <div class="timeline">
-        <article><p class="eyebrow">July 2026 – Present</p><h3>Founder &amp; Independent Game Developer</h3><p class="status">AE Studio</p><p>I developed combat, quests, equipment and saves across the 11-scene LOST LIGHT 1 Android build. I prepared an ARM64 IL2CPP App Bundle and validated a signed local QA build. My local Unity tools support scene inspection and compile checks.</p></article>
+        <article><p class="eyebrow">July 2026 – Present</p><h3>Founder &amp; Independent Game Developer</h3><p class="status">AE Studio</p><p>I developed combat, quests, equipment and saves across the 11-scene LOST LIGHT 1 Android build. I prepared an ARM64 IL2CPP App Bundle and validated a signed local QA build. My current work includes Soccer FC, local AI-assisted game development, Blender asset workflows and a playable browser portfolio.</p></article>
         <article><p class="eyebrow">2025</p><h3>Independent game development &amp; Global Game Jam</h3><p>At the Kochi Global Game Jam, I contributed level design, gameplay, debugging and playtesting to a 48-hour team submission.</p></article>
       </div>
     </section>
@@ -133,15 +138,18 @@ function caseStudy(project) {
       ${tags(project.stack)}
       ${project.links?.length ? `<div class="actions">${links(project.links, "button")}</div>` : ""}
     </header>
-    ${project.image ? `<figure class="case-media">${media(project)}${project.image ? `<figcaption>${escape(project.name)} gameplay capture</figcaption>` : ""}</figure>` : ""}
-    ${project.video ? `<figure class="case-media"><video controls playsinline preload="none" poster="${escape(project.image.file)}" src="${escape(project.video.file)}" aria-label="${escape(project.video.label)}"></video><figcaption>${escape(project.video.label)}</figcaption></figure>` : ""}
+    ${highlights(project)}
+    ${project.image ? `<figure class="case-media">${media(project)}<figcaption>${escape(project.name)} · gameplay capture</figcaption></figure>` : ""}
+    ${project.evidence ? `<aside class="case-evidence"><strong>Evidence &amp; scope</strong><p>${escape(project.evidence)}</p></aside>` : ""}
+    ${project.video ? `<figure class="case-media"><video controls playsinline preload="none" ${project.image ? `poster="${escape(project.image.file)}"` : ""} src="${escape(project.video.file)}" aria-label="${escape(project.video.label)}"></video><figcaption>${escape(project.video.label)}</figcaption></figure>` : ""}
     <div class="case-details">${details.map(([heading, value]) => `<section><h2>${escape(heading)}</h2><p>${escape(value)}</p></section>`).join("")}</div>
+    <nav class="case-more" aria-label="More featured projects"><strong>Explore more work</strong>${links(featured.filter(item=>item!==project).slice(0,4).map(item=>[item.name,projectPath(item)]),"text-link")}</nav>
   </main>`;
 }
 
 export function documentParts(project) {
   const path = project ? projectPath(project) : "/";
-  const title = project ? project.name + " | " + name : name + " | Unity Developer & Gameplay Programmer";
+  const title = project ? project.name + " | " + name : name + " | Game Developer & AI Tooling";
   const summary = project?.summary ?? description;
   const image = origin + (project?.image?.file ?? "/media/social-card.png");
   const data = project ? {
@@ -149,7 +157,7 @@ export function documentParts(project) {
     description: summary, url: origin + path, author: { "@id": origin + "/#person" },
     keywords: project.stack, creativeWorkStatus: project.status,
     ...(project.image && { image }),
-    ...(project.links?.[0] && { sameAs: project.links[0][1] }),
+    ...(project.links?.find(([,href])=>href.startsWith("https://")) && { sameAs: project.links.find(([,href])=>href.startsWith("https://"))[1] }),
   } : {
     "@context": "https://schema.org", "@type": "Person", "@id": origin + "/#person",
     name, url: origin + "/", jobTitle: "Independent Game Developer",

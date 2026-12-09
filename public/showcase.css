@@ -139,3 +139,18 @@ figcaption { margin-top: .35rem; color: var(--muted); font-size: .875rem; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
 }
+
+/* Portfolio 07: evidence-first case studies. */
+.project-reel.pitch { background: linear-gradient(145deg,#285143,#102820); }
+.project-reel.forge { background: linear-gradient(145deg,#48535d,#263434); }
+.project-reel { min-height: 100%; }
+.case-highlights { display:grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap:.65rem; margin:0 0 1.5rem; }
+.case-highlights > div { display:flex; flex-direction:column-reverse; gap:.25rem; min-width:0; padding: .9rem 1rem; border:1px solid var(--line); border-radius:.45rem; background:var(--panel); }
+.case-highlights dt { font-size:.82rem; font-weight:500; color:var(--muted); margin:0; overflow-wrap:anywhere; }
+.case-highlights dd { font:600 clamp(1.35rem,4vw,2rem)/1.1 var(--sans); color:var(--accent); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.case-evidence { border-left:3px solid var(--accent); padding:.75rem 1rem; background:var(--panel); margin:0 0 1.5rem; max-width:48rem; }
+.case-evidence strong { color:var(--accent); font-size:.82rem; text-transform:uppercase; letter-spacing:.07em; }
+.case-evidence p { font-size:.9rem; margin-top:.25rem; }
+.case-more { align-items:center; gap:.65rem 1rem; border-top:1px solid var(--line); padding-top:1.25rem; margin-top:2.5rem; }
+.case-more strong { flex:0 0 100%; }
+@media(max-width:30rem){.case-highlights {grid-template-columns:minmax(0,1fr);}.case-highlights>div{flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:1rem;}.case-highlights dt{text-align:right;}}

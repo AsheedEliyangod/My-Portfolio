@@ -5,7 +5,7 @@ import react from "@vitejs/plugin-react";
 import { pages, render, sitemap } from "./scripts/showcase.mjs";
 
 const home = fileURLToPath(new URL("./index.html", import.meta.url));
-const publicAssets = ["woodland/sky.jpg", "woodland/brush.jpg", "woodland/fox.glb", "woodland/CREDITS.txt", "showcase.css", "robots.txt", "resume.pdf", "resume.txt", "manifest.webmanifest", "offline.html", "sw.js", "media/ae-icon.png", "media/ae-icon-192.png", "media/ae-icon-512.png", "media/lost-light-lantern.jpg", "media/lost-light-gameplay.mp4", "media/curveshot.jpg", "media/social-card.png", "media/fox-adventure.jpg"];
+const publicAssets = ["woodland/atmosphere/golden-512.png", "woodland/atmosphere/golden-1024.png", "woodland/atmosphere/clear-512.png", "woodland/atmosphere/clear-1024.png", "woodland/atmosphere/mist-512.png", "woodland/atmosphere/mist-1024.png", "woodland/sky.jpg", "woodland/brush.jpg", "woodland/fox.glb", "woodland/fox-refined.glb", "woodland/CREDITS.txt", "woodland/architecture/landmarks.jpg", "woodland/architecture/landmarks-bump.jpg", "woodland/forest/bark.jpg", "woodland/forest/birch.jpg", "woodland/forest/broadleaf.png", "woodland/forest/needles.png", "showcase.css", "robots.txt", "resume.pdf", "resume.txt", "manifest.webmanifest", "offline.html", "sw.js", "media/ae-icon.png", "media/ae-icon-192.png", "media/ae-icon-512.png", "media/lost-light-lantern.jpg", "media/lost-light-gameplay.mp4", "media/curveshot.jpg", "media/social-card.png", "media/fox-adventure.jpg", "media/fox-adventure-2.jpg"];
 const explore = fileURLToPath(new URL("./explore/index.html", import.meta.url));
 
 function staticShowcase() {

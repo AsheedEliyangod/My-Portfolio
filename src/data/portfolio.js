@@ -7,7 +7,7 @@ export const portfolio = {
     id: slug,
     title: name,
     tags: stack,
-    color: ["#f0b591", "#c4a5ff", "#8abda8", "#8abda8"][index],
+    color: ["#f0b591", "#c4a5ff", "#8abda8", "#8abda8"][index % 4],
   })),
   contact: [
     ...profiles.map(([label, href], index) => ({ label, href, icon: ["github", "linkedin", "itch"][index] })),
